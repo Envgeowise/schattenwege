@@ -112,6 +112,9 @@
     font-weight: 600;
   }
   .btn:hover { opacity: 0.9; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+  .btn-row .btn { margin-top: 0; }
+  .btn-secondary { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .tag {
     background: var(--accent-soft);
@@ -255,7 +258,10 @@
         <span class="tag">Kiez-genaue Daten</span>
         <span class="tag">Als App installierbar</span>
       </div>
-      <a class="btn" href="app/">Schattenwege öffnen →</a>
+      <div class="btn-row">
+        <a class="btn" href="app/">Schattenwege öffnen →</a>
+        <a class="btn btn-secondary" href="app/#installieren">⤓ Als App installieren</a>
+      </div>
     </div>
   </section>
 

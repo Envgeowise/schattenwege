@@ -145,7 +145,7 @@
     <div class="controls">
       <button class="ctrl" id="a11yBtn" type="button" aria-pressed="false">Aa Barrierefreier Modus</button>
       <button class="ctrl" id="contrastBtn" type="button" aria-pressed="false">◐ Hoher Kontrast</button>
-      <button class="ctrl" id="installBtn" type="button" hidden>⤓ App installieren</button>
+      <button class="ctrl" id="installBtn" type="button">⤓ App installieren</button>
     </div>
   </div>
 </header>
@@ -153,7 +153,7 @@
 <main>
   <div class="wrap">
     <div class="install-hint" id="installHint" role="note" hidden>
-      <span>So installieren Sie Schattenwege auf dem iPhone oder iPad: in Safari unten auf <strong>Teilen</strong> tippen, dann <strong>„Zum Home-Bildschirm“</strong> wählen.</span>
+      <span id="installHintText"></span>
       <button type="button" id="installHintClose" aria-label="Hinweis schließen">×</button>
     </div>
     <div class="intro">
@@ -370,21 +370,40 @@
   }
   var btn = document.getElementById('installBtn');
   var hint = document.getElementById('installHint');
+  var hintText = document.getElementById('installHintText');
+  var ua = navigator.userAgent;
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /android/i.test(ua);
+  var isFirefox = /firefox|fxios/i.test(ua);
+  var isSafari = /^((?!chrome|android|crios|edg).)*safari/i.test(ua);
   var deferred = null;
-  if (standalone) return;
-  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferred = e; btn.hidden = false; });
-  window.addEventListener('appinstalled', function(){ btn.hidden = true; deferred = null; });
-  if (isIOS) btn.hidden = false;
+  if (standalone) { btn.hidden = true; return; }
+
+  function instructions(){
+    if (isIOS) return 'iPhone/iPad: In Safari unten auf <strong>Teilen</strong> tippen, dann <strong>„Zum Home-Bildschirm“</strong> wählen.';
+    if (isAndroid && isFirefox) return 'Android (Firefox): Menü <strong>⋮</strong> öffnen und <strong>„Installieren“</strong> bzw. <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.';
+    if (isAndroid) return 'Android: Im Browser das Menü <strong>⋮</strong> öffnen und <strong>„App installieren“</strong> bzw. <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.';
+    if (isSafari) return 'Mac (Safari): Im Menü <strong>Ablage</strong> auf <strong>„Zum Dock hinzufügen“</strong> klicken.';
+    if (isFirefox) return 'Firefox am Computer kann Web-Apps nicht installieren. Öffnen Sie diese Seite in <strong>Chrome</strong> oder <strong>Edge</strong> und klicken Sie dort in der Adressleiste auf das Installieren-Symbol.';
+    return 'Computer (Chrome/Edge): In der Adressleiste rechts auf das <strong>Installieren-Symbol</strong> klicken, oder im Menü <strong>⋮</strong> „Schattenwege installieren“ wählen.';
+  }
+  function showHint(){
+    hintText.innerHTML = instructions();
+    hint.hidden = false;
+    hint.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferred = e; });
+  window.addEventListener('appinstalled', function(){ btn.hidden = true; hint.hidden = true; deferred = null; });
   btn.addEventListener('click', function(){
     if (deferred) {
       deferred.prompt();
-      deferred.userChoice.finally(function(){ deferred = null; btn.hidden = true; });
+      deferred.userChoice.then(function(c){ deferred = null; if (c.outcome !== 'accepted') showHint(); });
     } else {
-      hint.hidden = false; hint.scrollIntoView({behavior:'smooth', block:'nearest'});
+      showHint();
     }
   });
+  if (location.hash === '#installieren') showHint();
   document.getElementById('installHintClose').addEventListener('click', function(){ hint.hidden = true; });
 })();
 </script>

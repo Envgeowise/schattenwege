@@ -1,6 +1,6 @@
 // Schattenwege service worker: makes the prototype installable and usable offline.
 // Pages are loaded from the network first (so updates appear immediately) and fall back to the cache offline.
-const CACHE = "schattenwege-v1";
+const CACHE = "schattenwege-v2";
 const SHELL = [
   "./",
   "./index.html",
