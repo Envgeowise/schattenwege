@@ -61,6 +61,11 @@
   }
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   header .name { font-weight: 700; font-size: 18px; letter-spacing: 0.3px; }
+  .scale { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .scale-step { margin: 0; }
+  .scale-step .module-title { font-size: 16px; margin-bottom: 6px; }
+  .scale-step p { margin: 0; font-size: 14px; color: var(--muted); }
+  .scale-step.pilot { border: 2px solid var(--accent); }
   .lang-wrap { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .lang-select { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); max-width: 190px; }
   .lang-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -264,7 +269,8 @@
       <div class="tags">
         <span class="tag" data-i18n="tag.a11y">Barrierefreiheit</span>
         <span class="tag" data-i18n="tag.heat">Hitzeschutz</span>
-        <span class="tag" data-i18n="tag.data">Kiez-genaue Daten</span>
+        <span class="tag" data-i18n="tag.data">Pilotgebiet Schillerkiez</span>
+        <span class="tag" data-i18n="tag.world">Weltweit nutzbar</span>
         <span class="tag" data-i18n="tag.need">Maßnahmenbedarf</span>
         <span class="tag" data-i18n="tag.install">Als App installierbar</span>
       </div>
@@ -273,6 +279,15 @@
         <a class="btn btn-secondary" href="app/#bedarf" data-i18n="home.btn.need">🌳 Maßnahmenbedarf ansehen</a>
         <a class="btn btn-secondary" href="app/#installieren" data-i18n="home.btn.install">⤓ Als App installieren</a>
       </div>
+    </div>
+  </section>
+
+  <section id="pilot">
+    <h2 data-i18n="home.scale.h">Vom Pilotgebiet in die Welt</h2>
+    <div class="scale">
+      <div class="card scale-step pilot"><div class="module-title" data-i18n="home.scale.1h">1 · Pilotgebiet Schillerkiez</div><p data-i18n="home.scale.1p"></p></div>
+      <div class="card scale-step"><div class="module-title" data-i18n="home.scale.2h">2 · Berlin</div><p data-i18n="home.scale.2p"></p></div>
+      <div class="card scale-step"><div class="module-title" data-i18n="home.scale.3h">3 · Weltweit</div><p data-i18n="home.scale.3p"></p></div>
     </div>
   </section>
 
@@ -295,7 +310,7 @@
     set();
   });
 </script>
-<script src="assets/i18n.js?v=10"></script>
+<script src="assets/i18n.js?v=11"></script>
 <script>SWI18N.init(); SWI18N.onChange(function(){ document.querySelectorAll('.vn-range').forEach(function(r){ r.dispatchEvent(new Event('input')); }); });</script>
 </body>
 </html>
