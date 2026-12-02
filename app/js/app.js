@@ -214,6 +214,7 @@
     if (!short || !cool) { setStatus("st.noroute", null, true); state.routes = null; draw(); report(); return; }
     if (state.statusKey && state.statusKey !== "st.gpsOutside") setStatus(null);
     state.routes = { short: short, cool: cool, evS: R.evaluate(net, short), evC: R.evaluate(net, cool), rest: R.restPoints(net, cool) };
+    logRun();
     draw(true); report();
   }
 
@@ -285,6 +286,58 @@
     lines.push(t("dir.arrive", { x: pointLabel(state.goal) }));
     return lines;
   }
+
+  // ---------- Experiment: Messprotokoll und Export ----------
+  // Jede berechnete Route wird mit ihren Kennwerten protokolliert (lokal im Browser gespeichert).
+  var runLog = [];
+  try { runLog = JSON.parse(localStorage.getItem("sw_runlog") || "[]") || []; } catch (e) { runLog = []; }
+  function saveLog() { try { localStorage.setItem("sw_runlog", JSON.stringify(runLog.slice(-500))); } catch (e) {} }
+  function r1(v, d) { var f = Math.pow(10, d || 0); return Math.round(v * f) / f; }
+  function logRun() {
+    var r = state.routes; if (!r) return;
+    var base = {
+      zeit: new Date().toISOString(), gebiet: state.area.label || "", start: pointLabel(state.start), ziel: pointLabel(state.goal),
+      start_lat: r1(state.start.ll[0], 6), start_lon: r1(state.start.ll[1], 6), ziel_lat: r1(state.goal.ll[0], 6), ziel_lon: r1(state.goal.ll[1], 6),
+      treppen_vermeiden: $("avoidSteps").checked ? 1 : 0, eigene_hotspots: state.net.hotspotCount
+    };
+    var key = [base.start_lat, base.start_lon, base.ziel_lat, base.ziel_lon, base.treppen_vermeiden].join("|");
+    if (runLog.length && runLog[runLog.length - 1].key === key) return;   // gleiche Berechnung nicht doppelt
+    var S = r.evS, C = r.evC;
+    function row(name, ev) {
+      return Object.assign({ key: key, route: name, laenge_m: r1(ev.length), gehzeit_min: r1(ev.minutes, 1), schattenanteil_pct: r1(ev.shadeShare * 100, 1),
+        hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuehlste" ? r1(C.length - S.length) : 0 }, base);
+    }
+    runLog.push(row("kuerzeste", S)); runLog.push(row("kuehlste", C));
+    saveLog(); renderLogCount();
+  }
+  function renderLogCount() { $("expCsv").textContent = t("exp.csv", { n: I.fmt(runLog.length / 2) }); }
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  var COLS = ["zeit", "gebiet", "start", "ziel", "route", "laenge_m", "gehzeit_min", "schattenanteil_pct", "hotspots", "sonnig_m", "umweg_m",
+    "treppen_vermeiden", "eigene_hotspots", "start_lat", "start_lon", "ziel_lat", "ziel_lon"];
+  $("expCsv").addEventListener("click", function () {
+    var esc = function (v) { v = v === undefined || v === null ? "" : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [COLS.join(";")].concat(runLog.map(function (r) { return COLS.map(function (c) { return esc(r[c]); }).join(";"); }));
+    download("schattenwege_messprotokoll.csv", "\ufeff" + lines.join("\r\n"), "text/csv;charset=utf-8");
+  });
+  $("expGeo").addEventListener("click", function () {
+    var r = state.routes; if (!r) return;
+    var net = state.net, S = r.evS, C = r.evC;
+    function feat(name, route, ev) {
+      return { type: "Feature", geometry: { type: "LineString", coordinates: R.routeLatLngs(net, route).map(function (ll) { return [ll[1], ll[0]]; }) },
+        properties: { route: name, laenge_m: r1(ev.length), gehzeit_min: r1(ev.minutes, 1), schattenanteil_pct: r1(ev.shadeShare * 100, 1),
+          hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuehlste" ? r1(C.length - S.length) : 0,
+          start: pointLabel(state.start), ziel: pointLabel(state.goal), gebiet: state.area.label || "", zeit: new Date().toISOString() } };
+    }
+    var fc = { type: "FeatureCollection", features: [feat("kuerzeste", r.short, S), feat("kuehlste", r.cool, C)].concat(
+      r.rest.map(function (p) { return { type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { ruhepunkt: p.tags.amenity || p.tags.leisure || "", name: p.tags.name || "" } }; })) };
+    download("schattenwege_routen.geojson", JSON.stringify(fc, null, 1), "application/geo+json");
+  });
+  $("expClear").addEventListener("click", function () { runLog = []; saveLog(); renderLogCount(); });
+  renderLogCount();
 
   // ---------- Sprachausgabe ----------
   function spokenLen(m) { return m >= 1000 ? t("sp.km", { n: I.fmt(m / 1000, 1) }) : t("sp.m", { n: I.fmt(Math.round(m / 10) * 10) }); }
@@ -359,7 +412,7 @@
   // Sprache wechseln: alle dynamischen Texte neu aufbauen
   I.onChange(function () {
     if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); renderAreaLabels(); }
-    renderStatus(); if (state.mode === "route") draw(); report();
+    renderStatus(); if (state.mode === "route") draw(); report(); renderLogCount();
     if (state.need && state.needDrawn) { buildFilters(); renderNeedList(); if (state.needSel !== null && !$("needDetail").hidden) selectSite(state.needSel, false); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setSpeakLabel(false);

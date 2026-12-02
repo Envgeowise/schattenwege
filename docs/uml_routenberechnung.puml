@@ -1,0 +1,24 @@
+@startuml
+' UML-Komponentendiagramm: Routenberechnung in OpenRouteService und eigene Erweiterung (Schattenwege)
+' Darstellung z. B. mit https://plantuml.com oder der PlantUML-Erweiterung in VS Code
+skinparam componentStyle uml2
+skinparam shadowing false
+
+component "Web-App Schattenwege\n(GPS-Standort, Ziel)" as App
+
+package "OpenRouteService (bestehende Plattform)" {
+  component "Routing-Graph\naus OpenStreetMap" as Graph
+  component "Profil foot-walking\n(erlaubte Wege, Tempo)" as Profil
+  component "Kostenfunktion je Straßenabschnitt\nLänge × Gewichtungen (green, quiet)" as Kosten
+  component "Routing-Algorithmus\n(Dijkstra / A*)" as Algo
+}
+
+component "<<eigene Erweiterung>>\nGewichtung Hitze und Schatten\n(Schillerkiez-Daten)" as Erw #EEF6EA
+
+App --> Kosten : Anfrage
+Graph --> Kosten
+Profil --> Kosten
+Erw ..> Kosten : heiße Abschnitte teurer,\nschattige günstiger
+Kosten --> Algo
+Algo --> App : Route (GeoJSON)\n+ Zusatzinfo „shadow“
+@enduml

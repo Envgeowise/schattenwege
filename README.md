@@ -70,6 +70,25 @@ OpenRouteService (ORS) ist die Plattform, deren Aufbau im Modul untersucht wird:
 
   Export aus QGIS: Layer → Exportieren → Objekte speichern als → Format **GeoJSON**, KBS **EPSG:4326 (WGS 84)**. Die Dateien einfach im Ordner `app/data/` ersetzen; die App liest sie beim nächsten Öffnen automatisch ein.
 
+## Experiment und Messprotokoll
+
+Im Reiter „Kühler Weg“ protokolliert die App jede berechnete Route (kürzeste und kühlste) mit Länge, Gehzeit, Schattenanteil, durchquerten Hotspots, sonniger Strecke und Umweg. Unter **„Experiment und Messprotokoll“** lassen sich exportieren:
+
+- **Messprotokoll als CSV** (Semikolon-getrennt, für Excel/LibreOffice): alle Berechnungen dieses Browsers
+- **Routen als GeoJSON** (für QGIS): kürzeste und kühlste Route sowie Ruhepunkte der aktuellen Berechnung
+
+## Lokal starten
+
+Die App besteht nur aus statischen Dateien (HTML, CSS, JavaScript) und benötigt keinen Build-Schritt.
+
+```bash
+git clone https://github.com/Envgeowise/schattenwege.git
+cd schattenwege
+python -m http.server 8000
+```
+
+Danach im Browser öffnen: http://localhost:8000/ (Projektseite) bzw. http://localhost:8000/app/ (Prototyp). Für Karte und OpenStreetMap-Daten ist eine Internetverbindung nötig.
+
 ## Aufbau
 
 ```
@@ -81,6 +100,8 @@ app/js/router.js          Wegenetz, Bewertung, Dijkstra, Auswertung, Wegbeschrei
 app/js/bedarf.js          Maßnahmenbedarf: Erkennung, Priorität, GeoJSON-Export
 app/js/app.js             Karte, Standort, Ziel, Anzeige, Sprachausgabe
 app/data/                 eigene Daten (GeoJSON)
+analyse/                  Untersuchungsdaten (GeoPackage), Skripte, Übernahme in die App
+docs/                     UML-Diagramm (SVG und PlantUML), Dokumentation
 app/vendor/leaflet/       Kartenbibliothek Leaflet 1.9.4 (BSD-2-Clause)
 app/manifest.webmanifest  App-Installation
 app/sw.js                 Offline-Nutzung
