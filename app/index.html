@@ -147,6 +147,23 @@
   ol.steps{ margin:6px 0 0; padding-left:20px; font-size:13.5px; line-height:1.7; }
   .legend .line{ width:22px; height:0; border-top:5px solid; border-radius:3px; flex-shrink:0; }
   body.a11y table.eval, body.a11y ol.steps, body.a11y select, body.a11y button.act{ font-size:16px; }
+  .seg{ display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .seg-btn{ font:inherit; font-size:13px; font-weight:600; padding:8px 14px; border:0; background:var(--surface); color:var(--accent); cursor:pointer; }
+  .seg-btn[aria-pressed="true"]{ background:var(--accent); color:var(--surface); }
+  .seg-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }
+  .dotmark{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:middle; }
+  .dotmark.start{ background:#1b2419; } .dotmark.goal{ background:#c0532f; }
+  .field + .field{ margin-top:10px; }
+  .lang-ctrl{ padding:4px 8px 4px 11px; }
+  .lang-ctrl select{ font:inherit; font-size:12.5px; font-weight:600; color:var(--accent); background:transparent; border:0; padding:4px 2px; max-width:150px; width:auto; }
+  .pin{ width:22px; height:22px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.45); }
+  .pin.start{ background:#1b2419; } .pin.goal{ background:#c0532f; }
+  [dir="rtl"] table.eval th, [dir="rtl"] table.eval td{ text-align:left; }
+  [dir="rtl"] table.eval th[scope="row"]{ text-align:right; }
+  [dir="rtl"] table.eval td{ direction:ltr; }
+  .steps li{ unicode-bidi:plaintext; }
+  [dir="rtl"] .install-hint{ border-left:1px solid var(--border); border-right:4px solid var(--accent); }
+  [dir="rtl"] .leaflet-container{ direction:ltr; }
 </style>
 </head>
 <body>
@@ -161,9 +178,10 @@
       </div>
     </div>
     <div class="controls">
-      <button class="ctrl" id="a11yBtn" type="button" aria-pressed="false">Aa Barrierefreier Modus</button>
-      <button class="ctrl" id="contrastBtn" type="button" aria-pressed="false">◐ Hoher Kontrast</button>
-      <button class="ctrl" id="installBtn" type="button">⤓ App installieren</button>
+      <button class="ctrl" id="a11yBtn" type="button" aria-pressed="false" data-i18n="app.a11y">Aa Barrierefreier Modus</button>
+      <button class="ctrl" id="contrastBtn" type="button" aria-pressed="false" data-i18n="app.contrast">◐ Hoher Kontrast</button>
+      <button class="ctrl" id="installBtn" type="button" data-i18n="app.install">⤓ App installieren</button>
+      <label class="ctrl lang-ctrl"><span aria-hidden="true">🌐</span><select class="lang-select" aria-label="Sprache" data-i18n-attr="aria-label:lang.label"></select></label>
     </div>
   </div>
 </header>
@@ -172,76 +190,82 @@
   <div class="wrap">
     <div class="install-hint" id="installHint" role="note" hidden>
       <span id="installHintText"></span>
-      <button type="button" id="installHintClose" aria-label="Hinweis schließen">×</button>
+      <button type="button" id="installHintClose" aria-label="Hinweis schließen" data-i18n-attr="aria-label:inst.close">×</button>
     </div>
     <div class="intro">
-      <div class="eyebrow">Prototyp</div>
-      <h2>Der kühlste Weg durch den Schillerkiez</h2>
-      <p>Schattenwege sucht nicht den kürzesten, sondern den kühlsten Weg. Jeder Straßenabschnitt wird bewertet: Abschnitte unter Baumkronen werden „günstiger“, sonnige Abschnitte und Hitze-Hotspots „teurer“. Ein Routenplaner (Dijkstra) sucht dann den günstigsten Weg. Zum Vergleich zeigt die Karte auch die kürzeste Route.</p>
+      <div class="eyebrow" data-i18n="app.eyebrow">Prototyp</div>
+      <h2 data-i18n="app.h2">Der kühlste Weg durch den Schillerkiez</h2>
+      <p data-i18n="app.intro">Schattenwege sucht nicht den kürzesten, sondern den kühlsten Weg. Jeder Straßenabschnitt wird bewertet: Abschnitte unter Baumkronen werden „günstiger“, sonnige Abschnitte und Hitze-Hotspots „teurer“. Ein Routenplaner (Dijkstra) sucht dann den günstigsten Weg. Zum Vergleich zeigt die Karte auch die kürzeste Route.</p>
     </div>
 
     <p class="status" id="status" role="status" aria-live="polite" hidden></p>
 
     <div class="app-grid">
-      <section class="panel map-panel" aria-label="Karte mit kürzester und kühlster Route">
+      <section class="panel map-panel" aria-label="Karte mit kürzester und kühlster Route" data-i18n-attr="aria-label:app.map.region">
         <div class="map-head">
-          <h3>Karte Schillerkiez</h3>
-          <div class="heat-toggle" id="heatToggle" role="switch" aria-pressed="false" tabindex="0" aria-label="Hitzewellen-Modus: Bewertung aller Straßen anzeigen">
+          <h3 data-i18n="app.map.h">Karte Schillerkiez</h3>
+          <div class="heat-toggle" id="heatToggle" role="switch" aria-pressed="false" tabindex="0" aria-label="Hitzewellen-Modus: Bewertung aller Straßen anzeigen" data-i18n-attr="aria-label:app.heat.aria">
             <span class="switch" aria-hidden="true"></span>
-            <span>Hitzewellen-Modus</span>
+            <span data-i18n="app.heat">Hitzewellen-Modus</span>
           </div>
         </div>
-        <div id="map" role="application" aria-label="Interaktive Karte. Tippen Sie auf die Karte, um ein Ziel zu wählen."></div>
+        <div id="map" role="application" aria-label="Interaktive Karte" data-i18n-attr="aria-label:app.map.aria"></div>
         <div class="legend">
-          <div class="item"><span class="line" style="border-color:#2f7a3d"></span>Kühlste Route</div>
-          <div class="item"><span class="line" style="border-color:#6b6b6b;border-top-style:dotted"></span>Kürzeste Route</div>
-          <div class="item"><span class="sw" style="background:#8a9a4e"></span>Ruhepunkt</div>
-          <div class="item"><span class="sw" style="background:#e0662f"></span>Hitze-Hotspot</div>
-          <div class="item heat-only"><span class="line" style="border-color:#2f7a3d"></span>schattig</div>
-          <div class="item heat-only"><span class="line" style="border-color:#c9a227"></span>teils</div>
-          <div class="item heat-only"><span class="line" style="border-color:#e0662f"></span>sonnig</div>
+          <div class="item"><span class="line" style="border-color:#2f7a3d"></span><span data-i18n="lg.cool">Kühlste Route</span></div>
+          <div class="item"><span class="line" style="border-color:#6b6b6b;border-top-style:dotted"></span><span data-i18n="lg.short">Kürzeste Route</span></div>
+          <div class="item"><span class="sw" style="background:#8a9a4e"></span><span data-i18n="lg.rest">Ruhepunkt</span></div>
+          <div class="item"><span class="sw" style="background:#e0662f"></span><span data-i18n="lg.hot">Hitze-Hotspot</span></div>
+          <div class="item heat-only"><span class="line" style="border-color:#2f7a3d"></span><span data-i18n="lg.shady">schattig</span></div>
+          <div class="item heat-only"><span class="line" style="border-color:#c9a227"></span><span data-i18n="lg.partly">teils</span></div>
+          <div class="item heat-only"><span class="line" style="border-color:#e0662f"></span><span data-i18n="lg.sunny">sonnig</span></div>
         </div>
       </section>
 
       <aside class="side-panel">
         <div class="card loading" id="planner">
-          <div class="label">1 · 2 Standort und Ziel</div>
+          <div class="label" data-i18n="pl.label">1 · 2 Standort und Ziel</div>
+          <label class="field">
+            <span><span class="dotmark start" aria-hidden="true"></span><span data-i18n="pl.start">Start</span></span>
+            <select id="startSelect"><option data-i18n="opt.loading">Wird geladen …</option></select>
+          </label>
+          <label class="field">
+            <span><span class="dotmark goal" aria-hidden="true"></span><span data-i18n="pl.goal">Ziel</span></span>
+            <select id="goalSelect"><option data-i18n="opt.loading">Wird geladen …</option></select>
+          </label>
+          <div class="btn-row" style="margin-top:10px;">
+            <button class="act" id="swapBtn" type="button" data-i18n="pl.swap">⇅ Start und Ziel tauschen</button>
+          </div>
           <div class="field">
-            <span>Start</span>
-            <div class="value" id="startLabel">Beispielstart: Schillerpromenade (Nord)</div>
-            <div class="btn-row">
-              <button class="act primary" id="gpsBtn" type="button">📍 Meinen Standort verwenden</button>
-              <button class="act" id="exampleBtn" type="button">Beispielstart</button>
+            <span data-i18n="pl.tap">Tippen auf die Karte setzt:</span>
+            <div class="seg" role="group">
+              <button class="seg-btn" id="tapStart" type="button" aria-pressed="false" data-i18n="pl.start">Start</button>
+              <button class="seg-btn" id="tapGoal" type="button" aria-pressed="true" data-i18n="pl.goal">Ziel</button>
             </div>
           </div>
-          <label class="field">
-            <span>Ziel</span>
-            <select id="goalSelect" aria-label="Ziel auswählen"><option>Wird geladen …</option></select>
-          </label>
-          <p style="margin-top:6px;font-size:12px;">Oder einfach auf die Karte tippen.</p>
-          <label class="check"><input type="checkbox" id="avoidSteps"> Treppen vermeiden</label>
+          <p style="margin-top:8px;font-size:12px;" data-i18n="pl.drag">Start- und Zielmarkierung lassen sich auf der Karte verschieben.</p>
+          <label class="check"><input type="checkbox" id="avoidSteps"> <span data-i18n="pl.steps">Treppen vermeiden</span></label>
         </div>
 
         <div class="card" id="resultCard" hidden>
-          <div class="label">3 · 4 Bewertung und Vergleich</div>
+          <div class="label" data-i18n="res.label">3 · 4 Bewertung und Vergleich</div>
           <table class="eval">
-            <thead><tr><th></th><th scope="col">Kürzeste</th><th scope="col">Kühlste</th></tr></thead>
+            <thead><tr><th></th><th scope="col" data-i18n="col.short">Kürzeste</th><th scope="col" data-i18n="col.cool">Kühlste</th></tr></thead>
             <tbody id="evalBody"></tbody>
           </table>
           <p class="summary" id="evalSummary"></p>
           <p id="restInfo" style="margin-top:6px;"></p>
-          <div class="btn-row" style="margin-top:12px;"><button class="act" id="speakBtn" type="button">🔊 Route vorlesen</button></div>
+          <div class="btn-row" style="margin-top:12px;"><button class="act" id="speakBtn" type="button" data-i18n="app.speak">🔊 Route vorlesen</button></div>
         </div>
 
         <div class="card" id="stepsCard" hidden>
-          <div class="label">5 · Wegbeschreibung (kühlste Route)</div>
+          <div class="label" data-i18n="steps.label">5 · Wegbeschreibung (kühlste Route)</div>
           <ol class="steps" id="steps"></ol>
         </div>
 
         <div class="card">
-          <div class="label">Grundlage</div>
-          <h3 style="font-size:15px;">Woher die Bewertung kommt</h3>
-          <p>Straßen, Bäume, Bänke und Trinkbrunnen stammen aus OpenStreetMap. Ein Abschnitt gilt als schattig, wenn ein Baum weniger als etwa 9 m entfernt steht. Hitze-Hotspots aus der eigenen Untersuchung werden zusätzlich als „teuer“ bewertet.</p>
+          <div class="label" data-i18n="basis.label">Grundlage</div>
+          <h3 style="font-size:15px;" data-i18n="basis.h">Woher die Bewertung kommt</h3>
+          <p data-i18n="basis.p">Straßen, Bäume, Bänke und Trinkbrunnen stammen aus OpenStreetMap. Ein Abschnitt gilt als schattig, wenn ein Baum weniger als etwa 9 m entfernt steht. Hitze-Hotspots aus der eigenen Untersuchung werden zusätzlich als „teuer“ bewertet.</p>
           <p id="dataInfo" style="margin-top:8px;"></p>
         </div>
       </aside>
@@ -251,9 +275,9 @@
 
 <footer>
   <div class="wrap">
-    <p>Schattenwege ist ein Konzeptprototyp im Rahmen der Plattform ENVGEOWISE und beruht auf einer Untersuchung zum Schillerkiez, Berlin-Neukölln.</p>
-    <p>Konzept und Umsetzung: Ruth Tchami · 2026</p>
-    <p><a href="../" style="color:var(--accent);">← Zur Projektseite ENVGEOWISE</a></p>
+    <p data-i18n="app.ft1">Schattenwege ist ein Konzeptprototyp im Rahmen der Plattform ENVGEOWISE und beruht auf einer Untersuchung zum Schillerkiez, Berlin-Neukölln.</p>
+    <p data-i18n="app.ft2">Konzept und Umsetzung: Ruth Tchami · 2026</p>
+    <p><a href="../" style="color:var(--accent);" data-i18n="app.ft3">← Zur Projektseite ENVGEOWISE</a></p>
   </div>
 </footer>
 
@@ -287,6 +311,8 @@
   window.addEventListener('load', applyA11y);
 })();
 </script>
+<script src="../assets/i18n.js"></script>
+<script>SWI18N.init();</script>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/router.js"></script>
 <script src="js/app.js"></script>
@@ -310,12 +336,13 @@
   if (standalone) { btn.hidden = true; return; }
 
   function instructions(){
-    if (isIOS) return 'iPhone/iPad: In Safari unten auf <strong>Teilen</strong> tippen, dann <strong>„Zum Home-Bildschirm“</strong> wählen.';
-    if (isAndroid && isFirefox) return 'Android (Firefox): Menü <strong>⋮</strong> öffnen und <strong>„Installieren“</strong> bzw. <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.';
-    if (isAndroid) return 'Android: Im Browser das Menü <strong>⋮</strong> öffnen und <strong>„App installieren“</strong> bzw. <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.';
-    if (isSafari) return 'Mac (Safari): Im Menü <strong>Ablage</strong> auf <strong>„Zum Dock hinzufügen“</strong> klicken.';
-    if (isFirefox) return 'Firefox am Computer kann Web-Apps nicht installieren. Öffnen Sie diese Seite in <strong>Chrome</strong> oder <strong>Edge</strong> und klicken Sie dort in der Adressleiste auf das Installieren-Symbol.';
-    return 'Computer (Chrome/Edge): In der Adressleiste rechts auf das <strong>Installieren-Symbol</strong> klicken, oder im Menü <strong>⋮</strong> „Schattenwege installieren“ wählen.';
+    var t = window.SWI18N ? SWI18N.t : function(k){ return k; };
+    if (isIOS) return t('inst.ios');
+    if (isAndroid && isFirefox) return t('inst.androidFx');
+    if (isAndroid) return t('inst.android');
+    if (isSafari) return t('inst.safari');
+    if (isFirefox) return t('inst.firefox');
+    return t('inst.desktop');
   }
   function showHint(){
     hintText.innerHTML = instructions();

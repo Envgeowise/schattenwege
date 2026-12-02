@@ -291,8 +291,8 @@
       len += e.len; shadeLen += e.len * e.shade; hotLen += e.len * e.hot;
       if (e.shade < 0.2) sunnyLen += e.len;
       e.hotIds.forEach(function (h) { hot.add(h); });
-      var nm = e.name || wayLabel(e.highway);
-      if (!streets.length || streets[streets.length - 1].name !== nm) streets.push({ name: nm, len: e.len });
+      var key = e.name || ("#" + e.highway);
+      if (!streets.length || streets[streets.length - 1].key !== key) streets.push({ key: key, name: e.name, hw: e.highway, len: e.len });
       else streets[streets.length - 1].len += e.len;
     });
     return {
@@ -304,10 +304,6 @@
       minutes: len / 70,               // ca. 70 m/min: ruhiges Gehtempo
       streets: streets.filter(function (s) { return s.len >= 15; })
     };
-  }
-
-  function wayLabel(hw) {
-    return ({ footway: "Fußweg", path: "Weg", pedestrian: "Fußgängerzone", steps: "Treppe", service: "Zufahrt", cycleway: "Rad- und Fußweg", track: "Weg", living_street: "Spielstraße" })[hw] || "unbenannte Straße";
   }
 
   function routeLatLngs(net, route) {

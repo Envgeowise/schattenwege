@@ -25,6 +25,11 @@ Kosten = Länge × (1 + 2,0 × Sonnenanteil + 0,5 × Sonnenanteil (nur Hauptstra
 
 Im barrierefreien Modus werden Treppen automatisch gemieden.
 
+## Bedienung
+
+- **Start und Ziel** sind jeweils frei wählbar: über die Auswahllisten (eigener Standort per GPS, Beispielstart, Orte aus OpenStreetMap), durch Tippen auf die Karte (umschaltbar: Tippen setzt Start oder Ziel) oder durch Verschieben der Markierungen. „⇅“ tauscht Start und Ziel.
+- **Sprachen:** Projektseite und App sind vollständig auf Deutsch, Englisch, Französisch, Türkisch und Arabisch (von rechts nach links) übersetzt, einschließlich Sprachausgabe. Alle weiteren Sprachen werden über das Sprachmenü automatisch mit Google Übersetzer angeboten. Die Texte stehen in `assets/i18n.js`.
+
 ## Bezug zu OpenRouteService
 
 OpenRouteService (ORS) ist die Plattform, deren Aufbau im Modul untersucht wird: Wegenetz aus OpenStreetMap, Profile für Fußgänger und Rollstuhl, Gewichtungen wie „green“ und „quiet“ und die Zusatzinformation „shadow“. Der Prototyp setzt dasselbe Prinzip (Gewichtung + Dijkstra) direkt im Browser um, damit die eigene Hitze-Schatten-Gewichtung mit den eigenen Daten erprobt werden kann. Der Vergleich mit der ORS-„green“-Route ist als nächster Schritt geplant.
@@ -43,6 +48,7 @@ OpenRouteService (ORS) ist die Plattform, deren Aufbau im Modul untersucht wird:
 ```
 index.html                Projektseite ENVGEOWISE
 img/                      Vorher-Nachher-Bilder
+assets/i18n.js            Übersetzungen (de, en, fr, tr, ar) und Sprachmenü
 app/index.html            Prototyp Schattenwege (Oberfläche)
 app/js/router.js          Wegenetz, Bewertung, Dijkstra, Auswertung
 app/js/app.js             Karte, Standort, Ziel, Anzeige, Sprachausgabe
