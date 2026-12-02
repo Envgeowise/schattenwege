@@ -140,7 +140,8 @@
         var a = w.nodes[j], b = w.nodes[j + 1];
         var pa = xyOf(a), pb = xyOf(b); if (!pa || !pb) continue;
         var len = dist(pa, pb); if (len <= 0) continue;
-        var edge = { id: edges.length, a: a, b: b, len: len, highway: w.tags.highway, name: w.tags.name || "", wayId: w.id };
+        var edge = { id: edges.length, a: a, b: b, len: len, highway: w.tags.highway, name: w.tags.name || "", wayId: w.id,
+          crossing: w.tags.footway === "crossing" || w.tags.highway === "crossing" };
         edges.push(edge);
         if (!adj.has(a)) adj.set(a, []);
         if (!adj.has(b)) adj.set(b, []);
@@ -154,6 +155,7 @@
       hotspotCount: hsList.length, treeCount: trees.length, pois: pois
     };
     rateEdges(net);
+    inferNames(net);
     markLargestComponent(net);
     return net;
   }
@@ -190,6 +192,35 @@
       e.hot = hot / (steps + 1);                      // Anteil im Hotspot-Bereich
       e.hotIds = Array.from(hotIds);
       e.major = MAJOR.test(e.highway);               // breite, versiegelte Straße
+    });
+  }
+
+  // ---------- Namen für unbenannte Gehwege ----------
+  // In Berlin sind Gehwege in OSM oft als eigene, unbenannte Wege erfasst.
+  // Für die Wegbeschreibung erhält ein solcher Gehweg den Namen der Straße, neben der er verläuft.
+  var FOOTISH = /^(footway|path|cycleway|pedestrian|steps|corridor|service|track)$/;
+  function inferNames(net) {
+    var idx = new GridIndex(25);
+    net.edges.forEach(function (e) {
+      if (!e.name || FOOTISH.test(e.highway)) return;
+      var pa = net.nodeXY.get(e.a), pb = net.nodeXY.get(e.b);
+      idx.add([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], { e: e, pa: pa, pb: pb });
+    });
+    net.edges.forEach(function (e) {
+      if (e.name || e.crossing) return;
+      var pa = net.nodeXY.get(e.a), pb = net.nodeXY.get(e.b);
+      var mid = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
+      var vx = pb[0] - pa[0], vy = pb[1] - pa[1], vl = Math.sqrt(vx * vx + vy * vy) || 1;
+      var best = null, bd = 22;
+      idx.near(mid, 80).forEach(function (c) {
+        var d = distPointSegment(mid, c.item.pa, c.item.pb);
+        if (d >= bd) return;
+        // nur parallel verlaufende Straßen (Gehweg neben der Straße), nicht kreuzende
+        var wx = c.item.pb[0] - c.item.pa[0], wy = c.item.pb[1] - c.item.pa[1], wl = Math.sqrt(wx * wx + wy * wy) || 1;
+        if (Math.abs((vx * wx + vy * wy) / (vl * wl)) < 0.7 && e.len > 8) return;
+        bd = d; best = c.item.e;
+      });
+      if (best) { e.name = best.name; e.nameInferred = true; }
     });
   }
 
@@ -291,8 +322,8 @@
       len += e.len; shadeLen += e.len * e.shade; hotLen += e.len * e.hot;
       if (e.shade < 0.2) sunnyLen += e.len;
       e.hotIds.forEach(function (h) { hot.add(h); });
-      var key = e.name || ("#" + e.highway);
-      if (!streets.length || streets[streets.length - 1].key !== key) streets.push({ key: key, name: e.name, hw: e.highway, len: e.len });
+      var key = e.crossing ? "#crossing" : (e.name || ("#" + e.highway));
+      if (!streets.length || streets[streets.length - 1].key !== key) streets.push({ key: key, name: e.crossing ? "" : e.name, hw: e.crossing ? "crossing" : e.highway, crossing: e.crossing, len: e.len });
       else streets[streets.length - 1].len += e.len;
     });
     var all = streets;
@@ -324,20 +355,24 @@
       return pts[pts.length - 1];
     }
     function vec(d0, d1) { var a = pointAt(d0), b = pointAt(d1); return [b[0] - a[0], b[1] - a[1]]; }
-    var out = [], pos = 0;
+    var out = [], pos = 0, carry = 0;
     groups.forEach(function (g, idx) {
       var start = pos; pos += g.len;
-      if (idx > 0 && g.len < 15) { if (out.length) out[out.length - 1].len += g.len; return; }   // kurze Querungen nicht ansagen
+      // Querungen und kurze Stücke nicht ansagen, sondern dem vorherigen Abschnitt zurechnen
+      if ((g.len < 25 || g.crossing) && idx < groups.length - 1) { if (out.length) out[out.length - 1].len += g.len; else carry += g.len; return; }
+      // Richtung beim Verlassen des letzten angesagten Abschnitts (vor eingeschobenen Querungen)
       var turn = "start";
       if (out.length) {
-        var vin = vec(start - 20, start), vout = vec(start, start + 20);
+        var end = out[out.length - 1].ownEnd;
+        var vin = vec(end - 20, end), vout = vec(start, start + 20);
         var ang = Math.atan2(vin[0] * vout[1] - vin[1] * vout[0], vin[0] * vout[0] + vin[1] * vout[1]) * 180 / Math.PI;
         var aa = Math.abs(ang);
         turn = aa < 30 ? "straight" : aa < 60 ? (ang > 0 ? "slightLeft" : "slightRight") : aa < 150 ? (ang > 0 ? "left" : "right") : "uturn";
       }
       var prev = out[out.length - 1];
-      if (prev && turn === "straight" && prev.key === g.key) { prev.len += g.len; return; }
-      out.push({ turn: turn, key: g.key, name: g.name, hw: g.hw, len: g.len });
+      if (prev && prev.key === g.key) { prev.len += g.len; prev.ownEnd = pos; return; }   // gleiche Straße (z. B. nach Querung): zusammenfassen
+      out.push({ turn: turn, key: g.key, name: g.name, hw: g.hw, len: g.len + carry, ownEnd: pos });
+      carry = 0;
     });
     return out;
   }

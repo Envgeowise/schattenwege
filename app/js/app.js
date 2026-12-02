@@ -172,8 +172,9 @@
   }
 
   // ---------- Berechnen ----------
-  function fmtM(m) { return m >= 1000 ? I.fmt(m / 1000, 2) + " km" : I.fmt(Math.round(m)) + " m"; }
-  function fmtPct(x) { return I.fmt(Math.round(x * 100)) + " %"; }
+  // geschütztes Leerzeichen, damit Zahl und Einheit nicht getrennt werden
+  function fmtM(m) { return m >= 1000 ? I.fmt(m / 1000, 2) + "\u00a0km" : I.fmt(Math.round(m)) + "\u00a0m"; }
+  function fmtPct(x) { return I.fmt(Math.round(x * 100)) + "\u00a0%"; }
   function wayName(s) {
     if (s.name) return s.name;
     var k = "way." + s.hw, v = t(k);
