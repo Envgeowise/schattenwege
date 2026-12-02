@@ -1,6 +1,6 @@
 # Schattenwege – der kühlste Weg durch den Schillerkiez
 
-Schattenwege ist ein Prototyp im Rahmen der Plattform **ENVGEOWISE**. Die Anwendung berechnet während Hitzewellen nicht den kürzesten, sondern den **kühlsten Fußweg** und zeigt schattige Ruhepunkte entlang des Weges. Entwickelt im Schillerkiez (Berlin-Neukölln), nutzbar in ganz Berlin.
+Schattenwege ist ein Prototyp im Rahmen der Plattform **ENVGEOWISE**. Die Anwendung berechnet während Hitzewellen nicht den kürzesten, sondern den **kühlsten Fußweg** und zeigt schattige Ruhepunkte entlang des Weges. Entwickelt und erprobt im Pilotgebiet Schillerkiez (Berlin-Neukölln), nutzbar in jeder Stadt weltweit.
 
 - Projektseite: https://envgeowise.github.io/schattenwege/
 - Prototyp (auch als App installierbar): https://envgeowise.github.io/schattenwege/app/
@@ -46,15 +46,16 @@ Jeder Ort zeigt seine Begründung; „Kühle Route hierher“ berechnet den Weg 
 - **Start und Ziel** sind jeweils frei wählbar: über die Auswahllisten (eigener Standort per GPS, Beispielstart, Orte aus OpenStreetMap), durch Tippen auf die Karte (umschaltbar: Tippen setzt Start oder Ziel) oder durch Verschieben der Markierungen. „⇅“ tauscht Start und Ziel.
 - **Sprachen:** Projektseite und App sind vollständig auf Deutsch, Englisch, Französisch, Türkisch und Arabisch (von rechts nach links) übersetzt, einschließlich Sprachausgabe. Alle weiteren Sprachen werden über das Sprachmenü automatisch mit Google Übersetzer angeboten. Die Texte stehen in `assets/i18n.js`.
 
-## Gebiet: ganz Berlin
+## Gebiet: Pilotgebiet Schillerkiez, nutzbar weltweit
 
-Die App startet im Schillerkiez (Untersuchungsgebiet mit eigenen Daten). Über die **Ortssuche** (OpenStreetMap Nominatim, auf Berlin begrenzt), **„⟳ Diesen Kartenausschnitt laden“** oder den **eigenen Standort** wird ein Gebiet von etwa 2 × 2 km an jedem Ort in Berlin geladen und ausgewertet. Das zuletzt genutzte Gebiet wird gespeichert.
+Die App startet im **Pilotgebiet Schillerkiez** (Berlin-Neukölln), wo eigene Felddaten die Methode prüfbar machen. Über die **Ortssuche** (OpenStreetMap Nominatim, weltweit), **„⟳ Diesen Kartenausschnitt laden“** oder den **eigenen Standort** wird ein Gebiet von etwa 2 × 2 km an jedem Ort der Welt geladen und ausgewertet. Das zuletzt genutzte Gebiet wird gespeichert.
+
+**Datenqualität:** Die Schattenbewertung beruht auf den in OpenStreetMap erfassten Bäumen. In Berlin ist der Baumbestand sehr vollständig erfasst, in vielen anderen Städten nicht. Liegen weniger als 20 Bäume je Kilometer Weg vor, zeigt die App einen Hinweis, dass kühlste Route und Maßnahmenbedarf dort nur eingeschränkt aussagekräftig sind.
 
 **Ausbaustufen**
-1. **Berlin (jetzt):** OpenStreetMap-Daten für jedes Quartier; eigene Hitze-Hotspots im Schillerkiez.
-2. **Berliner Fachdaten:** Straßenbaumkataster, Umweltatlas (Klimaanalyse, Versiegelung) als zusätzliche Bewertungsgrundlage.
-3. **Deutschland und Europa:** Die Logik ist ortsunabhängig; Gebietsbegrenzung öffnen, Datenqualität je Stadt prüfen.
-4. **International:** Wo OpenStreetMap kaum Bäume enthält, Schatten aus Fernerkundungsdaten (z. B. Baumbedeckung aus Satellitendaten) ableiten. Die Oberfläche ist bereits mehrsprachig.
+1. **Pilotgebiet Schillerkiez:** eigene Hitze-Hotspots und Maßnahmen, Validierung der Methode.
+2. **Berlin:** Berliner Fachdaten ergänzen (Straßenbaumkataster, Umweltatlas).
+3. **Weltweit (technisch bereits nutzbar):** wo OpenStreetMap wenige Bäume enthält, Schatten aus Fernerkundungsdaten ableiten (z. B. Baumbedeckung aus Satellitendaten).
 
 ## Bezug zu OpenRouteService
 

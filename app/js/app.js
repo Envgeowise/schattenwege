@@ -5,9 +5,8 @@
   var I = window.SWI18N;
   var t = I.t;
 
-  // Gebiete: Start im Schillerkiez, danach jeder Ort in Berlin (später erweiterbar)
+  // Gebiete: Start im Pilotgebiet Schillerkiez, danach jeder Ort weltweit (OpenStreetMap)
   var SCHILLERKIEZ = { s: 52.4655, w: 13.4120, n: 52.4830, e: 13.4360, label: "Schillerkiez", home: true };
-  var BERLIN = { s: 52.3383, w: 13.0883, n: 52.6755, e: 13.7612 };
   var CENTER = [52.4755, 13.4240];
   var HALF_M = 1000;          // halbe Kantenlänge eines geladenen Gebiets (2 × 2 km)
   var OVERPASS = [
@@ -33,7 +32,7 @@
     lat = r(lat); lon = r(lon);
     return { s: +(lat - dLat).toFixed(4), w: +(lon - dLon).toFixed(4), n: +(lat + dLat).toFixed(4), e: +(lon + dLon).toFixed(4), label: label };
   }
-  function inBerlin(lat, lon) { return lat >= BERLIN.s && lat <= BERLIN.n && lon >= BERLIN.w && lon <= BERLIN.e; }
+  function validLL(lat, lon) { return isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180; }
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -183,8 +182,7 @@
     navigator.geolocation.getCurrentPosition(function (pos) {
       var la = pos.coords.latitude, lo = pos.coords.longitude;
       if (!inArea(la, lo)) {
-        if (!inBerlin(la, lo)) { setStatus("st.gpsOutside", null, true); return; }
-        // Umgebung des Standorts laden, dann den Standort als Start setzen
+        // Umgebung des Standorts laden (überall auf der Welt), dann den Standort als Start setzen
         loadArea(areaAround(la, lo, t("area.gps")), { start: { ll: [la, lo], kind: "gps", acc: pos.coords.accuracy } });
         return;
       }
@@ -267,10 +265,17 @@
     $("resultCard").hidden = false; $("stepsCard").hidden = false;
   }
 
+  // Datenqualität: Bäume je Kilometer Weg (in Berlin meist mehrere Hundert)
+  function treeDensity(net) {
+    var km = 0; net.edges.forEach(function (e) { km += e.len; }); km /= 1000;
+    return km ? net.treeCount / km : 0;
+  }
   function renderDataInfo() {
     var net = state.net; if (!net) return;
     $("dataInfo").textContent = t("data.info", { e: I.fmt(net.edges.length), t: I.fmt(net.treeCount) }) +
       (net.hotspotCount ? t("data.hot", { n: I.fmt(net.hotspotCount) }) : t("data.nohot"));
+    var warn = $("qualityWarn"), few = treeDensity(net) < 20;
+    warn.hidden = !few; warn.textContent = few ? t("data.fewTrees") : "";
   }
 
   // Wegbeschreibung als Sätze (für Liste und Sprachausgabe)
@@ -543,20 +548,22 @@
     $("needTitle").textContent = t("area.needH", { area: lbl });
   }
 
-  // Ortssuche in Berlin (OpenStreetMap Nominatim)
+  // Ortssuche weltweit (OpenStreetMap Nominatim); Ergebnisse nahe der aktuellen Karte zuerst
   function search(q) {
     var box = $("searchResults"); box.innerHTML = ""; box.hidden = true;
     if (!q) return;
-    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&bounded=1&countrycodes=de" +
-      "&viewbox=" + BERLIN.w + "," + BERLIN.n + "," + BERLIN.e + "," + BERLIN.s +
+    var bb = map.getBounds();
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6" +
+      "&viewbox=" + bb.getWest().toFixed(3) + "," + bb.getNorth().toFixed(3) + "," + bb.getEast().toFixed(3) + "," + bb.getSouth().toFixed(3) +
       "&accept-language=" + encodeURIComponent(I.lang) + "&q=" + encodeURIComponent(q);
     fetch(url).then(function (r) { return r.json(); }).then(function (list) {
-      list = (list || []).filter(function (it) { return inBerlin(+it.lat, +it.lon); });
+      list = (list || []).filter(function (it) { return validLL(+it.lat, +it.lon); });
       if (!list.length) { setStatus("area.noResult", null, true); return; }
       setStatus(null);
       list.forEach(function (it) {
         var b = document.createElement("button"); b.type = "button"; b.className = "result";
-        b.textContent = it.display_name.split(",").slice(0, 3).join(",");
+        var parts = it.display_name.split(",");
+        b.textContent = parts.length > 5 ? parts.slice(0, 4).concat(parts.slice(-1)).join(",") : it.display_name;
         b.addEventListener("click", function () {
           box.hidden = true; $("searchInput").value = "";
           var label = (it.name || it.display_name.split(",")[0]).trim();
@@ -570,7 +577,7 @@
   $("searchForm").addEventListener("submit", function (e) { e.preventDefault(); search($("searchInput").value.trim()); });
   $("loadViewBtn").addEventListener("click", function () {
     var c = map.getCenter();
-    if (!inBerlin(c.lat, c.lng)) { setStatus("area.outsideBerlin", null, true); return; }
+    if (map.getZoom() < 12) { setStatus("area.zoomIn", null, true); return; }
     loadArea(areaAround(c.lat, c.lng, null));
   });
   // Hinweis, wenn die Karte aus dem geladenen Gebiet herausbewegt wurde
@@ -581,7 +588,7 @@
 
   // ---------- Start ----------
   var startArea = SCHILLERKIEZ;
-  try { var saved = JSON.parse(localStorage.getItem("sw_area") || "null"); if (saved && inBerlin((saved.s + saved.n) / 2, (saved.w + saved.e) / 2)) startArea = saved; } catch (e) {}
+  try { var saved = JSON.parse(localStorage.getItem("sw_area") || "null"); if (saved && validLL((saved.s + saved.n) / 2, (saved.w + saved.e) / 2)) startArea = saved; } catch (e) {}
   if (location.hash === "#bedarf") state.mode = "need";
   loadArea(startArea);
 })();

@@ -16,7 +16,7 @@
 <title>Schattenwege</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=9">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=10">
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   /* Layout: sticky app header, OpenStreetMap map with both routes, planner and evaluation beside it on wide screens, stacked on phones. */
@@ -234,7 +234,7 @@
     </div>
 
     <form class="searchbar" id="searchForm" role="search">
-      <input id="searchInput" type="search" autocomplete="off" placeholder="Ort in Berlin suchen" data-i18n-attr="placeholder:area.search;aria-label:area.search" aria-label="Ort in Berlin suchen">
+      <input id="searchInput" type="search" autocomplete="off" placeholder="Ort suchen" data-i18n-attr="placeholder:area.search;aria-label:area.search" aria-label="Ort suchen">
       <button class="act primary" type="submit" data-i18n="area.go">Suchen</button>
       <div class="results" id="searchResults" hidden></div>
     </form>
@@ -351,6 +351,7 @@
           <h3 style="font-size:15px;" data-i18n="basis.h">Woher die Bewertung kommt</h3>
           <p data-i18n="basis.p">Straßen, Bäume, Bänke und Trinkbrunnen stammen aus OpenStreetMap. Ein Abschnitt gilt als schattig, wenn ein Baum weniger als etwa 9 m entfernt steht. Hitze-Hotspots aus der eigenen Untersuchung werden zusätzlich als „teuer“ bewertet.</p>
           <p id="dataInfo" style="margin-top:8px;"></p>
+          <p id="qualityWarn" class="status error" style="margin-top:8px;" hidden></p>
         </div>
       </aside>
     </div>
@@ -395,12 +396,12 @@
   window.addEventListener('load', applyA11y);
 })();
 </script>
-<script src="../assets/i18n.js?v=9"></script>
+<script src="../assets/i18n.js?v=10"></script>
 <script>SWI18N.init();</script>
-<script src="vendor/leaflet/leaflet.js?v=9"></script>
-<script src="js/router.js?v=9"></script>
-<script src="js/bedarf.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="vendor/leaflet/leaflet.js?v=10"></script>
+<script src="js/router.js?v=10"></script>
+<script src="js/bedarf.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 
 <script>
 (function(){
