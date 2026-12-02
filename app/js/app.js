@@ -5,28 +5,40 @@
   var I = window.SWI18N;
   var t = I.t;
 
-  // Untersuchungsgebiet Schillerkiez (großzügig, damit Wege am Rand nicht abreißen)
-  var BBOX = { s: 52.4655, w: 13.4120, n: 52.4830, e: 13.4360 };
+  // Gebiete: Start im Schillerkiez, danach jeder Ort in Berlin (später erweiterbar)
+  var SCHILLERKIEZ = { s: 52.4655, w: 13.4120, n: 52.4830, e: 13.4360, label: "Schillerkiez", home: true };
+  var BERLIN = { s: 52.3383, w: 13.0883, n: 52.6755, e: 13.7612 };
   var CENTER = [52.4755, 13.4240];
+  var HALF_M = 1000;          // halbe Kantenlänge eines geladenen Gebiets (2 × 2 km)
   var OVERPASS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
   ];
-  var b = BBOX.s + "," + BBOX.w + "," + BBOX.n + "," + BBOX.e;
-  var QUERY = "[out:json][timeout:90];" +
-    "way[\"highway\"](" + b + ");out body;>;out skel qt;" +
-    "node[\"natural\"=\"tree\"](" + b + ");out body qt;" +
-    "(way[\"natural\"=\"wood\"](" + b + ");way[\"landuse\"=\"forest\"](" + b + ");way[\"leisure\"=\"park\"][\"name\"](" + b + "););out geom qt;" +
-    "(node[\"amenity\"~\"^(pharmacy|bench|drinking_water|doctors)$\"](" + b + ");node[\"shop\"~\"^(supermarket|convenience|bakery|chemist)$\"](" + b + "););out body qt;" +
-    // für den Maßnahmenbedarf: Gebäude, versiegelte Flächen, empfindliche Orte
-    "(way[\"building\"](" + b + ");way[\"amenity\"=\"parking\"](" + b + ");way[\"place\"=\"square\"](" + b + "););out geom qt;" +
-    "(nwr[\"amenity\"~\"^(kindergarten|childcare|school|social_facility|nursing_home|hospital|clinic)$\"](" + b + ");nwr[\"leisure\"=\"playground\"](" + b + "););out center qt;";
+  function buildQuery(A) {
+    var b = A.s + "," + A.w + "," + A.n + "," + A.e;
+    return "[out:json][timeout:120];" +
+      "way[\"highway\"](" + b + ");out body;>;out skel qt;" +
+      "node[\"natural\"=\"tree\"](" + b + ");out body qt;" +
+      "(way[\"natural\"=\"wood\"](" + b + ");way[\"landuse\"=\"forest\"](" + b + ");way[\"leisure\"=\"park\"][\"name\"](" + b + "););out geom qt;" +
+      "(node[\"amenity\"~\"^(pharmacy|bench|drinking_water|doctors)$\"](" + b + ");node[\"shop\"~\"^(supermarket|convenience|bakery|chemist)$\"](" + b + "););out body qt;" +
+      // für den Maßnahmenbedarf: Gebäude, versiegelte Flächen, empfindliche Orte
+      "(way[\"building\"](" + b + ");way[\"amenity\"=\"parking\"](" + b + ");way[\"place\"=\"square\"](" + b + "););out geom qt;" +
+      "(nwr[\"amenity\"~\"^(kindergarten|childcare|school|social_facility|nursing_home|hospital|clinic)$\"](" + b + ");nwr[\"leisure\"=\"playground\"](" + b + "););out center qt;";
+  }
+  // Gebiet um einen Punkt; auf ein Raster gerundet, damit gleiche Gebiete aus dem Offline-Speicher kommen
+  function areaAround(lat, lon, label) {
+    var dLat = HALF_M / 111195, dLon = HALF_M / (111195 * Math.cos(lat * Math.PI / 180));
+    var r = function (v) { return Math.round(v * 400) / 400; };
+    lat = r(lat); lon = r(lon);
+    return { s: +(lat - dLat).toFixed(4), w: +(lon - dLon).toFixed(4), n: +(lat + dLat).toFixed(4), e: +(lon + dLon).toFixed(4), label: label };
+  }
+  function inBerlin(lat, lon) { return lat >= BERLIN.s && lat <= BERLIN.n && lon >= BERLIN.w && lon <= BERLIN.e; }
 
   var $ = function (id) { return document.getElementById(id); };
 
   // Ein Punkt ist { ll:[lat,lon], kind:'gps'|'example'|'map'|'dest', idx, acc }
-  var state = { net: null, start: null, goal: null, routes: null, heat: false, tapTarget: "goal", destList: [], statusKey: null, statusParams: null,
+  var state = { area: SCHILLERKIEZ, osm: null, hot: null, trees: null, net: null, start: null, goal: null, routes: null, heat: false, tapTarget: "goal", destList: [], statusKey: null, statusParams: null,
     mode: "route", need: null, needFilter: { trees: true, park: true, unseal: true, roof: true, water: true }, needSel: null };
 
   // ---------- Karte ----------
@@ -59,8 +71,8 @@
   function fetchJSON(url) {
     return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
   }
-  function loadOSM() {
-    var q = "?data=" + encodeURIComponent(QUERY), i = 0;
+  function loadOSM(A) {
+    var q = "?data=" + encodeURIComponent(buildQuery(A)), i = 0;
     function next() {
       if (i >= OVERPASS.length) return Promise.reject(new Error("OpenStreetMap"));
       return fetchJSON(OVERPASS[i++] + q).catch(function () { return next(); });
@@ -78,7 +90,8 @@
       if (e.name !== "Schillerpromenade") return;
       [e.a, e.b].forEach(function (id) { var ll = net.nodesLL.get(id); if (!best || ll[0] > best[0]) best = ll; });
     });
-    return best || CENTER;
+    if (best) return best;
+    var A = state.area; return [(A.s + A.n) / 2, (A.w + A.e) / 2];   // sonst Mitte des Gebiets
   }
 
   var TYPEKEY = { pharmacy: "pharmacy", doctors: "doctors", supermarket: "supermarket", convenience: "convenience", bakery: "bakery", chemist: "chemist", park: "park" };
@@ -106,12 +119,13 @@
     return best;
   }
 
-  function inArea(lat, lon) { return lat >= BBOX.s && lat <= BBOX.n && lon >= BBOX.w && lon <= BBOX.e; }
+  function inArea(lat, lon) { var A = state.area; return lat >= A.s && lat <= A.n && lon >= A.w && lon <= A.e; }
+  function hasExample() { return state.net && state.net.edges.some(function (e) { return e.name === "Schillerpromenade" && !e.nameInferred; }); }
 
   function pointLabel(p) {
     if (!p) return "";
     if (p.kind === "gps") return p.acc ? t("label.gpsAcc", { n: Math.round(p.acc) }) : t("label.gps");
-    if (p.kind === "example") return t("opt.example");
+    if (p.kind === "example") return hasExample() ? t("opt.example") : t("opt.center");
     if (p.kind === "map") return t("opt.map");
     if (p.kind === "site") return p.label || t("need.unnamed");
     return state.destList[p.idx] ? state.destList[p.idx].label : "";
@@ -121,7 +135,7 @@
   function fillSelect(sel, which) {
     sel.innerHTML = "";
     var own = document.createElement("optgroup"); own.label = t("opt.group.own");
-    [["gps", t("opt.gps")], ["example", t("opt.example")], ["map", t("opt.map")]].forEach(function (o) {
+    [["gps", t("opt.gps")], ["example", hasExample() ? t("opt.example") : t("opt.center")], ["map", t("opt.map")]].forEach(function (o) {
       if (which === "goal" && o[0] !== "map") return;   // GPS und Beispielstart sind nur als Start sinnvoll
       var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; own.appendChild(op);
     });
@@ -168,7 +182,12 @@
     setStatus("st.gpsWait");
     navigator.geolocation.getCurrentPosition(function (pos) {
       var la = pos.coords.latitude, lo = pos.coords.longitude;
-      if (!inArea(la, lo)) { setStatus("st.gpsOutside", null, true); setPoint("start", { ll: exampleStart(state.net), kind: "example" }); return; }
+      if (!inArea(la, lo)) {
+        if (!inBerlin(la, lo)) { setStatus("st.gpsOutside", null, true); return; }
+        // Umgebung des Standorts laden, dann den Standort als Start setzen
+        loadArea(areaAround(la, lo, t("area.gps")), { start: { ll: [la, lo], kind: "gps", acc: pos.coords.accuracy } });
+        return;
+      }
       setStatus(null);
       setPoint("start", { ll: [la, lo], kind: "gps", acc: pos.coords.accuracy });
     }, function () {
@@ -334,7 +353,7 @@
 
   // Sprache wechseln: alle dynamischen Texte neu aufbauen
   I.onChange(function () {
-    if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); }
+    if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); renderAreaLabels(); }
     renderStatus(); if (state.mode === "route") draw(); report();
     if (state.need && state.needDrawn) { buildFilters(); renderNeedList(); if (state.needSel !== null && !$("needDetail").hidden) selectSite(state.needSel, false); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -456,7 +475,7 @@
     } else {
       map.removeLayer(needLayer);
       routeLayer.addTo(map); restLayer.addTo(map);
-      draw(true);
+      if (!state.routes) compute(); else draw(true);
     }
   }
   $("tabRoute").addEventListener("click", function () { setMode("route"); });
@@ -467,15 +486,28 @@
     });
   });
 
-  // ---------- Start ----------
-  setStatus("st.loading");
-  Promise.all([loadOSM(), loadOptional("data/hotspots.geojson"), loadOptional("data/baeume.geojson")])
-    .then(function (res) {
-      var net = R.buildNetwork(res[0], { hotspots: res[1], extraTrees: res[2] });
+  // ---------- Gebiet laden (Berlin) ----------
+  function resetLayers() {
+    [routeLayer, restLayer, hotspotLayer, needLayer, heatLayer].forEach(function (l) { l.clearLayers(); });
+    state.routes = null; state.needDrawn = false; state.needSel = null; $("needDetail").hidden = true;
+    report();
+  }
+
+  function loadArea(A, opts) {
+    opts = opts || {};
+    state.loading = true;
+    $("planner").classList.add("loading");
+    setStatus("area.loading", { area: A.label || t("area.view") });
+    var own = state.hot !== null ? Promise.resolve([state.hot, state.trees])
+      : Promise.all([loadOptional("data/hotspots.geojson"), loadOptional("data/baeume.geojson")]);
+    return Promise.all([loadOSM(A), own]).then(function (res) {
+      var osm = res[0]; state.hot = res[1][0] || false; state.trees = res[1][1] || false;
+      var net = R.buildNetwork(osm, { hotspots: state.hot || null, extraTrees: state.trees || null });
       if (!net.edges.length) throw new Error("OpenStreetMap");
-      state.net = net;
-      if (res[1] && res[1].features) {
-        res[1].features.forEach(function (f) {
+      state.area = A; state.osm = osm; state.net = net;
+      resetLayers();
+      if (state.hot && state.hot.features) {
+        state.hot.features.forEach(function (f) {
           var g = f.geometry; if (!g) return;
           var layer = g.type === "Point"
             ? L.circleMarker([g.coordinates[1], g.coordinates[0]], { radius: 7, color: "#b3261e", weight: 1, fillColor: "#e0662f", fillOpacity: 0.55 })
@@ -483,20 +515,73 @@
           layer.bindTooltip(function () { return t("lg.hot") + (f.properties && f.properties.name ? ": " + f.properties.name : ""); }).addTo(hotspotLayer);
         });
       }
-      state.need = window.SWBedarf.analyze(res[0], net, R, { hotspots: res[1] });
+      state.need = window.SWBedarf.analyze(osm, net, R, { hotspots: state.hot || null });
       state.destList = destinations(net);
       fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal");
-      renderDataInfo();
-      // Beispielweg Wohnung → Apotheke: nächste Apotheke, die mindestens 350 m entfernt ist
-      state.start = { ll: exampleStart(net), kind: "example" };
+      renderDataInfo(); renderAreaLabels();
+      // Start: übergebener Punkt, sonst Beispielstart / Mitte; Ziel: nächste Apotheke ab 350 m
+      state.start = opts.start || { ll: exampleStart(net), kind: "example" };
       var di = nearestDest(state.destList, state.start.ll, "pharmacy", 350);
       if (di === null) di = nearestDest(state.destList, state.start.ll, "pharmacy");
       if (di === null) di = nearestDest(state.destList, state.start.ll);
-      if (di !== null) state.goal = { ll: [state.destList[di].lat, state.destList[di].lon], kind: "dest", idx: di };
+      state.goal = di !== null ? { ll: [state.destList[di].lat, state.destList[di].lon], kind: "dest", idx: di } : null;
       syncSelects();
       $("planner").classList.remove("loading");
-      setStatus(null); compute();
-      if (location.hash === "#bedarf") setMode("need");
-    })
-    .catch(function (err) { setStatus("st.loadFail", { e: err.message }, true); });
+      state.loading = false;
+      setStatus(null);
+      if (state.mode === "need") { setMode("need"); } else { compute(); if (!state.routes) map.fitBounds([[A.s, A.w], [A.n, A.e]]); }
+      try { localStorage.setItem("sw_area", JSON.stringify(A)); } catch (e) {}
+    }).catch(function (err) {
+      state.loading = false; $("planner").classList.remove("loading");
+      setStatus("st.loadFail", { e: err.message }, true);
+    });
+  }
+
+  function renderAreaLabels() {
+    var lbl = state.area.label || t("area.view");
+    $("mapTitle").textContent = t("area.mapH", { area: lbl });
+    $("needTitle").textContent = t("area.needH", { area: lbl });
+  }
+
+  // Ortssuche in Berlin (OpenStreetMap Nominatim)
+  function search(q) {
+    var box = $("searchResults"); box.innerHTML = ""; box.hidden = true;
+    if (!q) return;
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&bounded=1&countrycodes=de" +
+      "&viewbox=" + BERLIN.w + "," + BERLIN.n + "," + BERLIN.e + "," + BERLIN.s +
+      "&accept-language=" + encodeURIComponent(I.lang) + "&q=" + encodeURIComponent(q);
+    fetch(url).then(function (r) { return r.json(); }).then(function (list) {
+      list = (list || []).filter(function (it) { return inBerlin(+it.lat, +it.lon); });
+      if (!list.length) { setStatus("area.noResult", null, true); return; }
+      setStatus(null);
+      list.forEach(function (it) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "result";
+        b.textContent = it.display_name.split(",").slice(0, 3).join(",");
+        b.addEventListener("click", function () {
+          box.hidden = true; $("searchInput").value = "";
+          var label = (it.name || it.display_name.split(",")[0]).trim();
+          loadArea(areaAround(+it.lat, +it.lon, label));
+        });
+        box.appendChild(b);
+      });
+      box.hidden = false;
+    }).catch(function () { setStatus("area.noResult", null, true); });
+  }
+  $("searchForm").addEventListener("submit", function (e) { e.preventDefault(); search($("searchInput").value.trim()); });
+  $("loadViewBtn").addEventListener("click", function () {
+    var c = map.getCenter();
+    if (!inBerlin(c.lat, c.lng)) { setStatus("area.outsideBerlin", null, true); return; }
+    loadArea(areaAround(c.lat, c.lng, null));
+  });
+  // Hinweis, wenn die Karte aus dem geladenen Gebiet herausbewegt wurde
+  map.on("moveend", function () {
+    var c = map.getCenter();
+    $("loadViewBtn").classList.toggle("attention", !state.loading && !!state.net && !inArea(c.lat, c.lng));
+  });
+
+  // ---------- Start ----------
+  var startArea = SCHILLERKIEZ;
+  try { var saved = JSON.parse(localStorage.getItem("sw_area") || "null"); if (saved && inBerlin((saved.s + saved.n) / 2, (saved.w + saved.e) / 2)) startArea = saved; } catch (e) {}
+  if (location.hash === "#bedarf") state.mode = "need";
+  loadArea(startArea);
 })();
