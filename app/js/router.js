@@ -295,6 +295,8 @@
       if (!streets.length || streets[streets.length - 1].key !== key) streets.push({ key: key, name: e.name, hw: e.highway, len: e.len });
       else streets[streets.length - 1].len += e.len;
     });
+    var all = streets;
+    var announced = turnInstructions(net, route, all);
     return {
       length: len,
       shadeShare: len ? shadeLen / len : 0,
@@ -302,8 +304,42 @@
       hotspots: hot.size,
       hotLength: hotLen,
       minutes: len / 70,               // ca. 70 m/min: ruhiges Gehtempo
-      streets: streets.filter(function (s) { return s.len >= 15; })
+      streets: all.filter(function (s) { return s.len >= 15; }),
+      instructions: announced
     };
+  }
+
+  // Abbiegehinweise: Richtungsänderung beim Wechsel auf einen neuen Straßenabschnitt
+  function turnInstructions(net, route, groups) {
+    var pts = route.nodes.map(function (id) { return net.nodeXY.get(id); });
+    var cum = [0];
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+    var total = cum[cum.length - 1];
+    function pointAt(d) {
+      d = Math.max(0, Math.min(total, d));
+      for (var k = 1; k < cum.length; k++) if (cum[k] >= d) {
+        var seg = cum[k] - cum[k - 1], f = seg ? (d - cum[k - 1]) / seg : 0;
+        return [pts[k - 1][0] + f * (pts[k][0] - pts[k - 1][0]), pts[k - 1][1] + f * (pts[k][1] - pts[k - 1][1])];
+      }
+      return pts[pts.length - 1];
+    }
+    function vec(d0, d1) { var a = pointAt(d0), b = pointAt(d1); return [b[0] - a[0], b[1] - a[1]]; }
+    var out = [], pos = 0;
+    groups.forEach(function (g, idx) {
+      var start = pos; pos += g.len;
+      if (idx > 0 && g.len < 15) { if (out.length) out[out.length - 1].len += g.len; return; }   // kurze Querungen nicht ansagen
+      var turn = "start";
+      if (out.length) {
+        var vin = vec(start - 20, start), vout = vec(start, start + 20);
+        var ang = Math.atan2(vin[0] * vout[1] - vin[1] * vout[0], vin[0] * vout[0] + vin[1] * vout[1]) * 180 / Math.PI;
+        var aa = Math.abs(ang);
+        turn = aa < 30 ? "straight" : aa < 60 ? (ang > 0 ? "slightLeft" : "slightRight") : aa < 150 ? (ang > 0 ? "left" : "right") : "uturn";
+      }
+      var prev = out[out.length - 1];
+      if (prev && turn === "straight" && prev.key === g.key) { prev.len += g.len; return; }
+      out.push({ turn: turn, key: g.key, name: g.name, hw: g.hw, len: g.len });
+    });
+    return out;
   }
 
   function routeLatLngs(net, route) {

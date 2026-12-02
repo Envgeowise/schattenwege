@@ -1,9 +1,9 @@
 // Schattenwege service worker: installierbar und offline nutzbar.
-// - Seiten und eigene Daten (data/): zuerst Netz, offline aus dem Cache
-// - App-Dateien (JS, CSS, Icons): aus dem Cache, Version über CACHE
+// - Eigene Dateien (Seiten, JS, CSS, Icons, data/): immer zuerst aus dem Netz (neueste Version),
+//   offline aus dem Cache
 // - OpenStreetMap-Daten (Overpass): einmal laden, danach aus dem Cache
 // - Kartenkacheln: zuerst Netz, offline aus dem Cache (begrenzt)
-const CACHE = "schattenwege-v4";
+const CACHE = "schattenwege-v5";
 const DATA_CACHE = "schattenwege-osm-v1";
 const TILE_CACHE = "schattenwege-tiles-v1";
 const MAX_TILES = 600;
@@ -22,7 +22,10 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" umgeht den HTTP-Cache des Browsers, damit wirklich die neue Version gespeichert wird
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -35,7 +38,7 @@ self.addEventListener("activate", (e) => {
 });
 
 function networkFirst(req, cacheName, key) {
-  return fetch(req)
+  return fetch(req, { cache: "no-cache" })
     .then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(cacheName).then((c) => c.put(key || req, copy)); }
       return res;
@@ -67,6 +70,10 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(networkFirst(req, TILE_CACHE).then((r) => { trimTiles(); return r; }));
     return;
   }
-  if (url.origin === self.location.origin && url.pathname.includes("/data/")) { e.respondWith(networkFirst(req, CACHE)); return; }
+  if (url.origin === self.location.origin) {
+    // Abfrage-Parameter (z. B. ?v=…) für den Offline-Cache ignorieren
+    e.respondWith(networkFirst(req, CACHE).then((r) => r || caches.match(req, { ignoreSearch: true })));
+    return;
+  }
   e.respondWith(cacheFirst(req, CACHE));
 });

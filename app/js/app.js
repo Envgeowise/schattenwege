@@ -237,7 +237,7 @@
       : t("sum.detour", { d: fmtM(detour), m: I.fmt(Math.round(detour / 70)), a: a, b: bb });
     $("restInfo").textContent = r.rest.length ? t("rest.some", { n: I.fmt(r.rest.length) }) : t("rest.none");
     var ol = $("steps"); ol.innerHTML = "";
-    C.streets.forEach(function (s) { var li = document.createElement("li"); li.textContent = wayName(s) + " (" + fmtM(s.len) + ")"; ol.appendChild(li); });
+    directions(fmtM).forEach(function (line) { var li = document.createElement("li"); li.textContent = line; ol.appendChild(li); });
     $("resultCard").hidden = false; $("stepsCard").hidden = false;
   }
 
@@ -247,19 +247,35 @@
       (net.hotspotCount ? t("data.hot", { n: I.fmt(net.hotspotCount) }) : t("data.nohot"));
   }
 
+  // Wegbeschreibung als Sätze (für Liste und Sprachausgabe)
+  function directions(lenFmt) {
+    var C = state.routes.evC;
+    var lines = C.instructions.map(function (ins) { return t("dir." + ins.turn, { s: wayName(ins), d: lenFmt(ins.len) }); });
+    lines.push(t("dir.arrive", { x: pointLabel(state.goal) }));
+    return lines;
+  }
+
   // ---------- Sprachausgabe ----------
   function spokenLen(m) { return m >= 1000 ? t("sp.km", { n: I.fmt(m / 1000, 1) }) : t("sp.m", { n: I.fmt(Math.round(m / 10) * 10) }); }
   function speak() {
     if (!state.routes || !("speechSynthesis" in window)) return;
     var C = state.routes.evC;
     var text = t("sp.main", { goal: pointLabel(state.goal), len: spokenLen(C.length), min: I.fmt(Math.max(1, Math.round(C.minutes))), pct: I.fmt(Math.round(C.shadeShare * 100)) });
-    text += t("sp.via", { streets: C.streets.map(wayName).join(t("sp.join")) });
-    if (state.routes.rest.length) text += t("sp.rest", { n: I.fmt(state.routes.rest.length) });
+    if (state.routes.rest.length) text += t("sp.rest", { n: I.fmt(state.routes.rest.length) }) + " ";
+    text += directions(spokenLen).join(" ");
+    if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); setSpeakLabel(false); return; }
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text); u.lang = I.speech; u.rate = document.body.classList.contains("a11y") ? 0.85 : 1;
     var voice = window.speechSynthesis.getVoices().filter(function (v) { return v.lang && v.lang.slice(0, 2) === I.lang; })[0];
     if (voice) u.voice = voice;
+    u.onend = u.onerror = function () { setSpeakLabel(false); };
+    setSpeakLabel(true);
     window.speechSynthesis.speak(u);
+  }
+  function setSpeakLabel(on) {
+    var btn = $("speakBtn");
+    btn.setAttribute("data-i18n", on ? "sp.stop" : "app.speak");
+    btn.textContent = t(on ? "sp.stop" : "app.speak");
   }
 
   // ---------- Hitzewellen-Modus ----------
@@ -314,6 +330,7 @@
     if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); }
     renderStatus(); draw(); report();
     if (window.speechSynthesis) window.speechSynthesis.cancel();
+    setSpeakLabel(false);
   });
 
   // ---------- Start ----------
