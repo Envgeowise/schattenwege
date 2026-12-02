@@ -16,7 +16,7 @@
 <title>Schattenwege</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=14">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=15">
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   /* Layout: sticky app header, OpenStreetMap map with both routes, planner and evaluation beside it on wide screens, stacked on phones. */
@@ -169,6 +169,11 @@
   .tab{ font:inherit; font-size:14px; font-weight:600; padding:10px 14px; border:0; border-bottom:3px solid transparent; background:none; color:var(--muted); cursor:pointer; }
   .tab[aria-selected="true"]{ color:var(--accent); border-bottom-color:var(--accent); }
   .tab:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .legend .plan-only, .legend .pilot-only{ display:none; } body.plan-on .legend .plan-only{ display:flex; } body.has-pilot .legend .pilot-only{ display:flex; }
+  body.need-on .legend .plan-only.route-only{ display:none; }
+  .plan-note{ margin-top:8px; padding:8px 10px; border-left:3px solid #00897b; background:rgba(0,137,123,.07); font-size:13px; }
+  table.eval th.plan, table.eval td:nth-child(4){ color:#00695c; }
+  table.eval.val{ margin-top:8px; font-size:12.5px; }
   .legend .need-only{ display:none; } body.need-on .legend .need-only{ display:flex; }
   body.need-on .legend .route-only, body.need-on .legend .heat-only{ display:none; }
   
@@ -257,6 +262,10 @@
             <span class="switch" aria-hidden="true"></span>
             <span data-i18n="app.heat">Hitzewellen-Modus</span>
           </div>
+          <div class="heat-toggle" id="planToggle" role="switch" aria-pressed="false" tabindex="0" hidden aria-label="Geplante Maßnahmen des Pilotgebiets auf der Karte anzeigen" data-i18n-attr="aria-label:plan.aria">
+            <span class="switch" aria-hidden="true"></span>
+            <span data-i18n="plan.toggle">Klimaanpassungsplan</span>
+          </div>
         </div>
         <div id="map" role="application" aria-label="Interaktive Karte" data-i18n-attr="aria-label:app.map.aria"></div>
         <div class="legend">
@@ -264,6 +273,9 @@
           <div class="item route-only"><span class="line" style="border-color:#6b6b6b;border-top-style:dotted"></span><span data-i18n="lg.short">Kürzeste Route</span></div>
           <div class="item route-only"><span class="sw" style="background:#8a9a4e"></span><span data-i18n="lg.rest">Ruhepunkt</span></div>
           <div class="item"><span class="sw" style="background:#e0662f"></span><span data-i18n="lg.hot">Hitze-Hotspot</span></div>
+          <div class="item pilot-only"><span class="line" style="border-color:#1f4e3d;border-top-style:dashed;border-top-width:3px"></span><span data-i18n="lg.pilot">Pilotgebiet Schillerkiez</span></div>
+          <div class="item plan-only"><span class="sw" style="background:#2e7d32;width:8px;height:8px"></span><span data-i18n="lg.plan">Geplante Maßnahme</span></div>
+          <div class="item plan-only route-only"><span class="line" style="border-color:#00897b;border-top-style:dashed"></span><span data-i18n="lg.planRoute">Kühlste Route nach Umsetzung</span></div>
           <div class="item heat-only"><span class="line" style="border-color:#2f7a3d"></span><span data-i18n="lg.shady">schattig</span></div>
           <div class="item heat-only"><span class="line" style="border-color:#c9a227"></span><span data-i18n="lg.partly">teils</span></div>
           <div class="item heat-only"><span class="line" style="border-color:#e0662f"></span><span data-i18n="lg.sunny">sonnig</span></div>
@@ -305,10 +317,11 @@
         <div class="card" id="resultCard" hidden>
           <div class="label" data-i18n="res.label">3 · 4 Bewertung und Vergleich</div>
           <table class="eval">
-            <thead><tr><th></th><th scope="col" data-i18n="col.short">Kürzeste</th><th scope="col" data-i18n="col.cool">Kühlste</th></tr></thead>
+            <thead><tr id="evalHead"><th></th><th scope="col" data-i18n="col.short">Kürzeste</th><th scope="col" data-i18n="col.cool">Kühlste</th></tr></thead>
             <tbody id="evalBody"></tbody>
           </table>
           <p class="summary" id="evalSummary"></p>
+          <p class="plan-note" id="planInfo" hidden></p>
           <p id="restInfo" style="margin-top:6px;"></p>
           <div class="btn-row" style="margin-top:12px;"><button class="act" id="speakBtn" type="button" data-i18n="app.speak">🔊 Route vorlesen</button></div>
           <details class="exp">
@@ -349,6 +362,12 @@
             <div class="label" data-i18n="need.list">Prioritätenliste</div>
             <p id="needCount" style="font-size:12px;"></p>
             <ol class="needlist" id="needList"></ol>
+          </div>
+          <div class="card" id="valCard" hidden>
+            <div class="label" data-i18n="val.h">Abgleich mit dem Klimaanpassungsplan</div>
+            <p data-i18n="val.p"></p>
+            <table class="eval val"><thead><tr id="valHead"></tr></thead><tbody id="valBody"></tbody></table>
+            <p id="valNote" style="margin-top:6px;font-size:12px;"></p>
           </div>
           <div class="card">
             <div class="label" data-i18n="need.method.h">Wie der Bedarf ermittelt wird</div>
@@ -407,12 +426,12 @@
   window.addEventListener('load', applyA11y);
 })();
 </script>
-<script src="../assets/i18n.js?v=14"></script>
+<script src="../assets/i18n.js?v=15"></script>
 <script>SWI18N.init();</script>
-<script src="vendor/leaflet/leaflet.js?v=14"></script>
-<script src="js/router.js?v=14"></script>
-<script src="js/bedarf.js?v=14"></script>
-<script src="js/app.js?v=14"></script>
+<script src="vendor/leaflet/leaflet.js?v=15"></script>
+<script src="js/router.js?v=15"></script>
+<script src="js/bedarf.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
 
 <script>
 (function(){

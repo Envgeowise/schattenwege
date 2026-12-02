@@ -21,6 +21,14 @@ python analyse/gpkg_zu_geojson.py --hotspots analyse/daten/<datei>.gpkg:<Layer_H
 
 Das Skript transformiert die Daten aus dem Ausgangssystem (z. B. EPSG:25833, ETRS89 / UTM 33N wie ALKIS Berlin) nach WGS 84 und schreibt `app/data/hotspots.geojson` und `app/data/baeume.geojson`. Beim nächsten Öffnen liest die App die Daten automatisch ein.
 
+### Ergebnisse des Pilotgebiets Schillerkiez
+
+```bash
+python analyse/pilotdaten_uebernehmen.py <Ordner mit den GeoPackages aus QGIS „Output“>
+```
+
+Liest `Klimaplan_Schillerkiez.gpkg` (Layer `Schillerkiez`) und `Klimaanpassungsplan_Schillerkiez.gpkg` (Layer `Hitze_Hotspots`, `Strassenbaeume`, `Urban_Forest`, `Klimapark`, `Kuehlinsel`, `Mischpflanzung`, `Dachbegruenung`, `Fassadenbegruenung`) und schreibt `app/data/pilotgebiet.geojson`, `app/data/hotspots.geojson` und `app/data/massnahmen.geojson`.
+
 ## Methodik der Untersuchung (Kurzfassung)
 
 1. Datengrundlagen: ALKIS- und OSM-Geodaten (Gebäude, Straßen, Flächennutzung, Gewässer) im GPKG-/SHP-Format

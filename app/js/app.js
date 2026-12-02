@@ -6,7 +6,8 @@
   var t = I.t;
 
   // Gebiete: Start im Pilotgebiet Schillerkiez, danach jeder Ort weltweit (OpenStreetMap)
-  var SCHILLERKIEZ = { s: 52.4655, w: 13.4120, n: 52.4830, e: 13.4360, label: "Schillerkiez", home: true };
+  // Ausschnitt umfasst die Abgrenzung des Pilotgebiets (52,472–52,482 N, 13,408–13,424 O) mit Rand für Wege und Ziele
+  var SCHILLERKIEZ = { s: 52.4655, w: 13.4040, n: 52.4850, e: 13.4360, label: "Schillerkiez", home: true };
   var CENTER = [52.4755, 13.4240];
   var HALF_M = 1000;          // halbe Kantenlänge eines geladenen Gebiets (2 × 2 km)
   var OVERPASS = [
@@ -50,6 +51,9 @@
   var routeLayer = L.layerGroup().addTo(map);
   var restLayer = L.layerGroup().addTo(map);
   var hotspotLayer = L.layerGroup().addTo(map);
+  var pilotLayer = L.layerGroup().addTo(map);
+  var planLayer = L.layerGroup();
+  var planRouteLayer = L.layerGroup();
 
   function pinIcon(cls) { return L.divIcon({ className: "", html: '<div class="pin ' + cls + '"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }); }
   var startMarker = L.marker(CENTER, { icon: pinIcon("start"), draggable: true, keyboard: true, zIndexOffset: 1000 });
@@ -214,13 +218,24 @@
     if (!short || !cool) { setStatus("st.noroute", null, true); state.routes = null; draw(); report(); return; }
     if (state.statusKey && state.statusKey !== "st.gpsOutside") setStatus(null);
     state.routes = { short: short, cool: cool, evS: R.evaluate(net, short), evC: R.evaluate(net, cool), rest: R.restPoints(net, cool) };
+    // Szenario „nach Umsetzung“: gleiches Wegenetz, zusätzlich geplante Bäume und Waldflächen als Schatten
+    var NP = state.netPlan;
+    if (NP) {
+      var ps = R.nearestNode(NP, state.start.ll[0], state.start.ll[1]), pg = R.nearestNode(NP, state.goal.ll[0], state.goal.ll[1]);
+      var pc = ps && pg ? R.dijkstra(NP, ps.id, pg.id, R.PROFILES.kuehlste.cost, opts) : null;
+      if (pc) { state.routes.plan = pc; state.routes.evP = R.evaluate(NP, pc); }
+    }
     logRun();
     draw(true); report();
   }
 
   function draw(fit) {
-    routeLayer.clearLayers(); restLayer.clearLayers();
+    routeLayer.clearLayers(); restLayer.clearLayers(); planRouteLayer.clearLayers();
     var net = state.net, r = state.routes;
+    if (r && r.plan) {
+      L.polyline(R.routeLatLngs(state.netPlan, r.plan), { color: "#00897b", weight: 4, opacity: 0.95, dashArray: "8 7" })
+        .bindTooltip(function () { return t("lg.planRoute"); }).addTo(planRouteLayer);
+    }
     if (r) {
       var sLL = R.routeLatLngs(net, r.short), cLL = R.routeLatLngs(net, r.cool);
       L.polyline(sLL, { color: "#6b6b6b", weight: 5, opacity: 0.85, dashArray: "2 9", lineCap: "round" }).bindTooltip(t("lg.short")).addTo(routeLayer);
@@ -241,14 +256,19 @@
   function report() {
     var r = state.routes;
     if (!r) { $("resultCard").hidden = true; $("stepsCard").hidden = true; return; }
-    var S = r.evS, C = r.evC, hasHot = state.net.hotspotCount > 0;
+    var S = r.evS, C = r.evC, P = r.evP, hasHot = state.net.hotspotCount > 0;
     var mins = function (ev) { return t("unit.min", { n: I.fmt(Math.max(1, Math.round(ev.minutes))) }); };
     var rows = [
-      [t("row.len"), fmtM(S.length), fmtM(C.length)],
-      [t("row.time"), mins(S), mins(C)],
-      [t("row.shade"), fmtPct(S.shadeShare), fmtPct(C.shadeShare)],
-      hasHot ? [t("row.hot"), I.fmt(S.hotspots), I.fmt(C.hotspots)] : [t("row.sunny"), fmtM(S.sunnyLength), fmtM(C.sunnyLength)]
+      [t("row.len"), fmtM(S.length), fmtM(C.length)].concat(P ? [fmtM(P.length)] : []),
+      [t("row.time"), mins(S), mins(C)].concat(P ? [mins(P)] : []),
+      [t("row.shade"), fmtPct(S.shadeShare), fmtPct(C.shadeShare)].concat(P ? [fmtPct(P.shadeShare)] : []),
+      (hasHot ? [t("row.hot"), I.fmt(S.hotspots), I.fmt(C.hotspots)] : [t("row.sunny"), fmtM(S.sunnyLength), fmtM(C.sunnyLength)])
+        .concat(P ? [hasHot ? I.fmt(P.hotspots) : fmtM(P.sunnyLength)] : [])
     ];
+    var hd = $("evalHead"); hd.innerHTML = "";
+    ["", t("col.short"), t("col.cool")].concat(P ? [t("col.plan")] : []).forEach(function (c, i) {
+      var th = document.createElement("th"); if (i) th.scope = "col"; th.textContent = c; if (i === 3) th.className = "plan"; hd.appendChild(th);
+    });
     var tb = $("evalBody"); tb.innerHTML = "";
     rows.forEach(function (row) {
       var tr = document.createElement("tr");
@@ -260,6 +280,8 @@
     $("evalSummary").textContent = detour < 5
       ? (gain > 0.05 ? t("sum.sameShade", { a: a, b: bb }) : t("sum.same"))
       : t("sum.detour", { d: fmtM(detour), m: I.fmt(Math.round(detour / 70)), a: a, b: bb });
+    $("planInfo").hidden = !P;
+    $("planInfo").textContent = P ? t("sum.plan", { a: fmtPct(C.shadeShare), b: fmtPct(P.shadeShare) }) : "";
     $("restInfo").textContent = r.rest.length ? t("rest.some", { n: I.fmt(r.rest.length) }) : t("rest.none");
     var ol = $("steps"); ol.innerHTML = "";
     directions(fmtM).forEach(function (line) { var li = document.createElement("li"); li.textContent = line; ol.appendChild(li); });
@@ -274,7 +296,8 @@
   function renderDataInfo() {
     var net = state.net; if (!net) return;
     $("dataInfo").textContent = t("data.info", { e: I.fmt(net.edges.length), t: I.fmt(net.treeCount) }) +
-      (net.hotspotCount ? t("data.hot", { n: I.fmt(net.hotspotCount) }) : t("data.nohot"));
+      (net.hotspotCount ? t("data.hot", { n: I.fmt(net.hotspotCount) }) : t("data.nohot")) +
+      (state.netPlan ? t("data.plan", { n: I.fmt(state.planInArea) }) : "");
     var warn = $("qualityWarn"), few = treeDensity(net) < 20;
     warn.hidden = !few; warn.textContent = few ? t("data.fewTrees") : "";
   }
@@ -305,12 +328,16 @@
     var S = r.evS, C = r.evC;
     function row(name, ev) {
       return Object.assign({ key: key, route: name, laenge_m: r1(ev.length), gehzeit_min: r1(ev.minutes, 1), schattenanteil_pct: r1(ev.shadeShare * 100, 1),
-        hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuehlste" ? r1(C.length - S.length) : 0 }, base);
+        hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuerzeste" ? 0 : r1(ev.length - S.length) }, base);
     }
     runLog.push(row("kuerzeste", S)); runLog.push(row("kuehlste", C));
+    if (r.evP) runLog.push(row("kuehlste_plan", r.evP));
     saveLog(); renderLogCount();
   }
-  function renderLogCount() { $("expCsv").textContent = t("exp.csv", { n: I.fmt(runLog.length / 2) }); }
+  function renderLogCount() {
+    var keys = {}; runLog.forEach(function (r) { keys[r.key] = 1; });
+    $("expCsv").textContent = t("exp.csv", { n: I.fmt(Object.keys(keys).length) });
+  }
   function download(name, text, type) {
     var blob = new Blob([text], { type: type });
     var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
@@ -325,14 +352,14 @@
   });
   $("expGeo").addEventListener("click", function () {
     var r = state.routes; if (!r) return;
-    var net = state.net, S = r.evS, C = r.evC;
-    function feat(name, route, ev) {
-      return { type: "Feature", geometry: { type: "LineString", coordinates: R.routeLatLngs(net, route).map(function (ll) { return [ll[1], ll[0]]; }) },
+    var S = r.evS, C = r.evC;
+    function feat(name, route, ev, nw) {
+      return { type: "Feature", geometry: { type: "LineString", coordinates: R.routeLatLngs(nw || state.net, route).map(function (ll) { return [ll[1], ll[0]]; }) },
         properties: { route: name, laenge_m: r1(ev.length), gehzeit_min: r1(ev.minutes, 1), schattenanteil_pct: r1(ev.shadeShare * 100, 1),
-          hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuehlste" ? r1(C.length - S.length) : 0,
+          hotspots: ev.hotspots, sonnig_m: r1(ev.sunnyLength), umweg_m: name === "kuerzeste" ? 0 : r1(ev.length - S.length),
           start: pointLabel(state.start), ziel: pointLabel(state.goal), gebiet: state.area.label || "", zeit: new Date().toISOString() } };
     }
-    var fc = { type: "FeatureCollection", features: [feat("kuerzeste", r.short, S), feat("kuehlste", r.cool, C)].concat(
+    var fc = { type: "FeatureCollection", features: [feat("kuerzeste", r.short, S), feat("kuehlste", r.cool, C)].concat(r.evP ? [feat("kuehlste_plan", r.plan, r.evP, state.netPlan)] : [], 
       r.rest.map(function (p) { return { type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { ruhepunkt: p.tags.amenity || p.tags.leisure || "", name: p.tags.name || "" } }; })) };
     download("schattenwege_routen.geojson", JSON.stringify(fc, null, 1), "application/geo+json");
   });
@@ -380,6 +407,128 @@
     else map.removeLayer(heatLayer);
   }
 
+
+  // ---------- Pilotgebiet: Abgrenzung, Klimaanpassungsplan, Szenario, Abgleich ----------
+  // Geplante Maßnahmen sind KEIN Bestand: Sie erscheinen als eigene Ebene und gehen nur in das Szenario „nach Umsetzung“ ein.
+  var PLANCOL = { baum: "#2e7d32", urban_forest: "#1b5e20", klimapark: "#00897b", kuehlinsel: "#4fc3f7",
+    mischpflanzung: "#9ccc65", dachbegruenung: "#7b4fa0", fassadenbegruenung: "#ab47bc" };
+  var SHADE_AREAS = { urban_forest: 1, klimapark: 1 };   // nur Gehölzflächen spenden Schatten im Szenario
+  function bboxOf(f) {
+    var b = [90, 180, -90, -180];
+    (function walk(c) { if (typeof c[0] === "number") { if (c[1] < b[0]) b[0] = c[1]; if (c[1] > b[2]) b[2] = c[1]; if (c[0] < b[1]) b[1] = c[0]; if (c[0] > b[3]) b[3] = c[0]; } else c.forEach(walk); })(f.geometry.coordinates);
+    return b;
+  }
+  function featInArea(f, A) { var b = bboxOf(f); return b[2] >= A.s && b[0] <= A.n && b[3] >= A.w && b[1] <= A.e; }
+  function planFeatures(A) {
+    if (!state.plan || !state.plan.features) return [];
+    return state.plan.features.filter(function (f) { return f.geometry && featInArea(f, A); });
+  }
+  function buildPlanNet(osm, A) {
+    var feats = planFeatures(A);
+    state.planInArea = feats.length;
+    if (!feats.length) return null;
+    var trees = (state.trees && state.trees.features ? state.trees.features : []).concat(feats.filter(function (f) { return f.properties.massnahme === "baum"; }));
+    var shade = feats.filter(function (f) { return SHADE_AREAS[f.properties.massnahme]; });
+    return R.buildNetwork(osm, { hotspots: state.hot || null, extraTrees: { type: "FeatureCollection", features: trees }, extraShade: { type: "FeatureCollection", features: shade } });
+  }
+  function drawPilot() {
+    pilotLayer.clearLayers(); planLayer.clearLayers();
+    var hasPilot = !!(state.pilot && state.pilot.features && state.pilot.features.some(function (f) { return featInArea(f, state.area); }));
+    document.body.classList.toggle("has-pilot", hasPilot);
+    if (hasPilot) {
+      L.geoJSON(state.pilot, { interactive: false, style: { color: "#1f4e3d", weight: 2.5, dashArray: "6 6", fill: false } }).addTo(pilotLayer);
+    }
+    if (!state.netPlan) return;
+    planFeatures(state.area).forEach(function (f) {
+      var k = f.properties.massnahme, col = PLANCOL[k] || "#2e7d32", g = f.geometry, layer;
+      if (g.type === "Point") layer = L.circleMarker([g.coordinates[1], g.coordinates[0]], { radius: 3, stroke: false, fillColor: col, fillOpacity: 0.9 });
+      else layer = L.geoJSON(f, { style: { color: col, weight: 1.2, fillColor: col, fillOpacity: k === "kuehlinsel" ? 0.06 : 0.4, dashArray: k === "kuehlinsel" ? "4 6" : null } });
+      layer.bindTooltip(function () { return t("pm." + k); }).addTo(planLayer);
+    });
+  }
+  function setPlan(on) {
+    state.planOn = on;
+    $("planToggle").setAttribute("aria-pressed", on ? "true" : "false");
+    document.body.classList.toggle("plan-on", on);
+    if (on) { planLayer.addTo(map); if (state.mode === "route") planRouteLayer.addTo(map); }
+    else { map.removeLayer(planLayer); map.removeLayer(planRouteLayer); }
+    routeLayer.eachLayer(function (l) { if (l.bringToFront) l.bringToFront(); });
+  }
+  $("planToggle").addEventListener("click", function () { setPlan(!state.planOn); });
+  $("planToggle").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPlan(!state.planOn); } });
+
+  // Abgleich: Bedarfsorte der App im Pilotgebiet gegen die geplanten Maßnahmen (Abstand ≤ 50 m)
+  var VAL_MATCH = { trees: ["baum"], park: ["klimapark", "urban_forest"], unseal: ["mischpflanzung", "urban_forest", "klimapark"],
+    roof: ["dachbegruenung", "fassadenbegruenung"], water: [] };
+  var VAL_DIST = 50;
+  function validate() {
+    var net = state.net, need = state.need;
+    if (!net || !need || !state.netPlan || !state.pilot || !state.pilot.features || !state.pilot.features.length) return null;
+    var P = net.proj, U = R.util;
+    var pilotRings = [];
+    state.pilot.features.forEach(function (f) {
+      var g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+      polys.forEach(function (pg) { pilotRings.push(pg[0].map(function (c) { return P.toXY(c[1], c[0]); })); });
+    });
+    function inPilot(xy) { return pilotRings.some(function (r) { return U.pointInPolygon(xy, r); }); }
+    // Geplante Maßnahmen projizieren: Punkte oder Ringe
+    var plan = planFeatures(state.area).map(function (f) {
+      var g = f.geometry, k = f.properties.massnahme;
+      if (g.type === "Point") return { k: k, pt: P.toXY(g.coordinates[1], g.coordinates[0]) };
+      var polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+      return { k: k, rings: polys.map(function (pg) { return pg[0].map(function (c) { return P.toXY(c[1], c[0]); }); }) };
+    });
+    function distTo(xy, m) {
+      if (m.pt) return U.dist(xy, m.pt);
+      var best = Infinity;
+      m.rings.forEach(function (r) {
+        if (U.pointInPolygon(xy, r)) best = 0;
+        for (var i = 0; i + 1 < r.length && best > 0; i++) { var d = U.distPointSegment(xy, r[i], r[i + 1]); if (d < best) best = d; }
+      });
+      return best;
+    }
+    // Stützpunkte eines Bedarfsorts (Linie: alle Punkte, Zellen: Mittelpunkte, sonst Bezugspunkt)
+    function sitePts(s) {
+      var lls = s.geom === "line" ? s.coords : s.geom === "cells" ? s.cells.map(function (c) { return [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]; }) : [s.at];
+      return lls.map(function (ll) { return P.toXY(ll[0], ll[1]); });
+    }
+    var rows = [];
+    TYPES.forEach(function (ty) {
+      var kinds = VAL_MATCH[ty];
+      var sites = need.sites.filter(function (s) { return s.type === ty; }).map(function (s) { return sitePts(s); })
+        .filter(function (pts) { return pts.some(inPilot); });
+      if (!kinds.length) { rows.push({ type: ty, app: sites.length, none: true }); return; }
+      var cand = plan.filter(function (m) { return kinds.indexOf(m.k) >= 0; });
+      var hit = 0, covered = {};
+      sites.forEach(function (pts) {
+        var ok = false;
+        cand.forEach(function (m, j) {
+          if (pts.some(function (xy) { return distTo(xy, m) <= VAL_DIST; })) { ok = true; covered[j] = 1; }
+        });
+        if (ok) hit++;
+      });
+      rows.push({ type: ty, app: sites.length, hit: hit, plan: cand.length, cov: Object.keys(covered).length });
+    });
+    return rows;
+  }
+  function renderValidation() {
+    var card = $("valCard"), rows = state.val;
+    card.hidden = !state.netPlan;
+    if (!state.netPlan) return;
+    var tb = $("valBody"); tb.innerHTML = "";
+    $("valHead").innerHTML = "";
+    [t("val.colType"), t("val.colApp"), t("val.colHit"), t("val.colPlan")].forEach(function (c) { var th = document.createElement("th"); th.scope = "col"; th.textContent = c; $("valHead").appendChild(th); });
+    if (!rows) { $("valNote").textContent = t("val.outside"); return; }
+    $("valNote").textContent = "";
+    var pc = function (a, b) { return b ? " (" + I.fmt(Math.round(100 * a / b)) + " %)" : ""; };
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var cells = [t("m." + r.type), I.fmt(r.app)].concat(r.none ? [t("val.water"), "–"] : [I.fmt(r.hit) + pc(r.hit, r.app), I.fmt(r.cov) + " / " + I.fmt(r.plan) + pc(r.cov, r.plan)]);
+      cells.forEach(function (c, i) { var td = document.createElement(i ? "td" : "th"); if (!i) td.scope = "row"; td.textContent = c; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  }
+
   // ---------- Bedienung ----------
   $("heatToggle").addEventListener("click", function () { setHeat(!state.heat); });
   $("heatToggle").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setHeat(!state.heat); } });
@@ -413,6 +562,7 @@
   I.onChange(function () {
     if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); renderAreaLabels(); }
     renderStatus(); if (state.mode === "route") draw(); report(); renderLogCount();
+    if (state.netPlan) renderValidation();
     if (state.need && state.needDrawn) { buildFilters(); renderNeedList(); if (state.needSel !== null && !$("needDetail").hidden) selectSite(state.needSel, false); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setSpeakLabel(false);
@@ -520,7 +670,7 @@
     $("tabNeed").setAttribute("aria-selected", need ? "true" : "false");
     $("routePanel").hidden = need; $("needPanel").hidden = !need;
     document.body.classList.toggle("need-on", need);
-    [routeLayer, restLayer, startMarker, goalMarker].forEach(function (l) { if (need) map.removeLayer(l); });
+    [routeLayer, restLayer, startMarker, goalMarker, planRouteLayer].forEach(function (l) { if (need) map.removeLayer(l); });
     if (need) {
       if (state.heat) setHeat(false);
       if (!state.needDrawn) { buildFilters(); drawNeed(); renderNeedList(); state.needDrawn = true; }
@@ -532,7 +682,7 @@
       }
     } else {
       map.removeLayer(needLayer);
-      routeLayer.addTo(map); restLayer.addTo(map);
+      routeLayer.addTo(map); restLayer.addTo(map); if (state.planOn) planRouteLayer.addTo(map);
       if (!state.routes) compute(); else draw(true);
     }
   }
@@ -546,7 +696,7 @@
 
   // ---------- Gebiet laden (Berlin) ----------
   function resetLayers() {
-    [routeLayer, restLayer, hotspotLayer, needLayer, heatLayer].forEach(function (l) { l.clearLayers(); });
+    [routeLayer, restLayer, hotspotLayer, needLayer, heatLayer, planRouteLayer].forEach(function (l) { l.clearLayers(); });
     state.routes = null; state.needDrawn = false; state.needSel = null; $("needDetail").hidden = true;
     report();
   }
@@ -556,24 +706,34 @@
     state.loading = true;
     $("planner").classList.add("loading");
     setStatus("area.loading", { area: A.label || t("area.view") });
-    var own = state.hot !== null ? Promise.resolve([state.hot, state.trees])
-      : Promise.all([loadOptional("data/hotspots.geojson"), loadOptional("data/baeume.geojson")]);
+    var own = state.hot !== null ? Promise.resolve([state.hot, state.trees, state.pilot, state.plan])
+      : Promise.all([loadOptional("data/hotspots.geojson"), loadOptional("data/baeume.geojson"),
+        loadOptional("data/pilotgebiet.geojson"), loadOptional("data/massnahmen.geojson")]);
     return Promise.all([loadOSM(A), own]).then(function (res) {
       var osm = res[0]; state.hot = res[1][0] || false; state.trees = res[1][1] || false;
+      state.pilot = res[1][2] || false; state.plan = res[1][3] || false;
       var net = R.buildNetwork(osm, { hotspots: state.hot || null, extraTrees: state.trees || null });
       if (!net.edges.length) throw new Error("OpenStreetMap");
       state.area = A; state.osm = osm; state.net = net;
+      state.netPlan = buildPlanNet(osm, A);
       resetLayers();
+      drawPilot();
+      $("planToggle").hidden = !state.netPlan;
+      if (!state.netPlan && state.planOn) setPlan(false); else if (state.planOn) setPlan(true);
       if (state.hot && state.hot.features) {
         state.hot.features.forEach(function (f) {
           var g = f.geometry; if (!g) return;
           var layer = g.type === "Point"
             ? L.circleMarker([g.coordinates[1], g.coordinates[0]], { radius: 7, color: "#b3261e", weight: 1, fillColor: "#e0662f", fillOpacity: 0.55 })
             : L.geoJSON(f, { style: { color: "#b3261e", weight: 1, fillColor: "#e0662f", fillOpacity: 0.35 } });
-          layer.bindTooltip(function () { return t("lg.hot") + (f.properties && f.properties.name ? ": " + f.properties.name : ""); }).addTo(hotspotLayer);
+          var pr = f.properties || {};
+          layer.bindTooltip(function () {
+            return t("lg.hot") + (pr.name ? ": " + pr.name : "") + (typeof pr.hitze_score === "number" ? " · " + t("tt.hotScore", { n: I.fmt(pr.hitze_score, 2) }) : "");
+          }).addTo(hotspotLayer);
         });
       }
       state.need = window.SWBedarf.analyze(osm, net, R, { hotspots: state.hot || null });
+      state.val = validate(); renderValidation();
       state.destList = destinations(net);
       fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal");
       renderDataInfo(); renderAreaLabels();
@@ -641,7 +801,7 @@
 
   // ---------- Start ----------
   var startArea = SCHILLERKIEZ;
-  try { var saved = JSON.parse(localStorage.getItem("sw_area") || "null"); if (saved && validLL((saved.s + saved.n) / 2, (saved.w + saved.e) / 2)) startArea = saved; } catch (e) {}
+  try { var saved = JSON.parse(localStorage.getItem("sw_area") || "null"); if (saved && validLL((saved.s + saved.n) / 2, (saved.w + saved.e) / 2)) startArea = saved.home ? SCHILLERKIEZ : saved; } catch (e) {}
   if (location.hash === "#bedarf") state.mode = "need";
   loadArea(startArea);
 })();

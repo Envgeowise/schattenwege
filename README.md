@@ -64,9 +64,22 @@ OpenRouteService (ORS) ist die Plattform, deren Aufbau im Modul untersucht wird:
 ## Daten
 
 - **OpenStreetMap** (über die Overpass API, beim ersten Öffnen geladen und danach offline zwischengespeichert): Wegenetz, Bäume, Wälder, Bänke, Trinkbrunnen, Apotheken, Geschäfte, Parks. © OpenStreetMap-Mitwirkende, ODbL.
-- **Eigene Untersuchung** (optional, im Ordner `app/data/`):
-  - `hotspots.geojson` – Hitze-Hotspots als Punkte oder Polygone
-  - `baeume.geojson` – zusätzlich kartierte Bäume als Punkte
+- **Eigene Untersuchung** (im Ordner `app/data/`):
+  - `hotspots.geojson` – 73 Hitze-Hotspots des Pilotgebiets mit Hitze-Score (Layer `Hitze_Hotspots` aus `Klimaanpassungsplan_Schillerkiez.gpkg`)
+  - `pilotgebiet.geojson` – Abgrenzung des Pilotgebiets Schillerkiez (0,73 km²)
+  - `massnahmen.geojson` – geplante Maßnahmen des Klimaanpassungsplans: 1 434 Straßenbäume, 21 Urban-Forest-Flächen, 1 Klimapark, 1 Kühlinsel, 23 Mischpflanzungsflächen (von 113 Objekten haben 90 keine Geometrie), 27 Dach- und 30 Fassadenbegrünungen
+  - `baeume.geojson` – zusätzlich kartierte, vorhandene Bäume als Punkte (derzeit leer)
+
+  Übernahme aus den QGIS-Ergebnissen: `python analyse/pilotdaten_uebernehmen.py <Ordner Output>`.
+
+## Pilotgebiet: Klimaanpassungsplan, Szenario und Abgleich
+
+Geplante Maßnahmen werden **nicht als vorhandener Schatten** gewertet. Sie gehen an zwei Stellen ein:
+
+1. **Szenario „nach Umsetzung“** (Reiter „Kühler Weg“): Für dieselbe Start-Ziel-Kombination wird die kühlste Route ein zweites Mal berechnet, mit den geplanten Straßenbäumen als zusätzlichen Bäumen und den Flächen Urban Forest und Klimapark als schattigen Flächen. Die Tabelle zeigt dann eine dritte Spalte; das Messprotokoll eine dritte Zeile `kuehlste_plan`. Dach- und Fassadenbegrünung, Mischpflanzung und Kühlinsel spenden im Modell keinen Wegeschatten.
+2. **Abgleich** (Reiter „Maßnahmenbedarf“): Die automatisch ermittelten Bedarfsorte im Pilotgebiet werden mit den geplanten Maßnahmen verglichen. Ein Ort gilt als bestätigt, wenn eine geplante Maßnahme derselben Art höchstens 50 m entfernt liegt (Straßenbäume ↔ Straßenbaum; Klimapark ↔ Klimapark/Urban Forest; Entsiegelung ↔ Mischpflanzung/Urban Forest/Klimapark; Dach und Fassade ↔ Dach-/Fassadenbegrünung). Ausgewiesen werden die Trefferquote der App und der Anteil der Plan-Objekte, die von einem Bedarfsort erfasst werden. Trinkbrunnen sind nicht Teil des Plans.
+
+Der Schalter **„Klimaanpassungsplan“** blendet die geplanten Maßnahmen und die Route nach Umsetzung auf der Karte ein.
 
   Export aus QGIS: Layer → Exportieren → Objekte speichern als → Format **GeoJSON**, KBS **EPSG:4326 (WGS 84)**. Die Dateien einfach im Ordner `app/data/` ersetzen; die App liest sie beim nächsten Öffnen automatisch ein.
 

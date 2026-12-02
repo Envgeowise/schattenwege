@@ -3,7 +3,7 @@
 //   offline aus dem Cache
 // - OpenStreetMap-Daten (Overpass): einmal laden, danach aus dem Cache
 // - Kartenkacheln: zuerst Netz, offline aus dem Cache (begrenzt)
-const CACHE = "schattenwege-v7";
+const CACHE = "schattenwege-v8";
 const DATA_CACHE = "schattenwege-osm-v1";
 const TILE_CACHE = "schattenwege-tiles-v1";
 const MAX_TILES = 600;

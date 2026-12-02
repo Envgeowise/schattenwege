@@ -103,6 +103,14 @@
         if (f.geometry && f.geometry.type === "Point") trees.push([f.geometry.coordinates[1], f.geometry.coordinates[0]]);
       });
     }
+    // options.extraShade: Flächen, die wie Wald als schattig gelten (z. B. geplanter Urban Forest im Szenario)
+    if (options.extraShade && options.extraShade.features) {
+      options.extraShade.features.forEach(function (f) {
+        var g = f.geometry; if (!g) return;
+        var polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+        polys.forEach(function (pg) { woods.push(pg[0].map(function (c) { return [c[1], c[0]]; })); });
+      });
+    }
 
     // Projektion um den Mittelpunkt des Datensatzes
     var latSum = 0, lonSum = 0, n = 0;
