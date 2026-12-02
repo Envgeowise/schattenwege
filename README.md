@@ -25,6 +25,22 @@ Kosten = Länge × (1 + 2,0 × Sonnenanteil + 0,5 × Sonnenanteil (nur Hauptstra
 
 Im barrierefreien Modus werden Treppen automatisch gemieden.
 
+## Maßnahmenbedarf
+
+Im Reiter **„🌳 Maßnahmenbedarf“** (direkt: https://envgeowise.github.io/schattenwege/app/#bedarf) wertet die App das ganze Quartier aus und zeigt, wo welche Klimaanpassungsmaßnahme am dringendsten gebraucht wird:
+
+| Maßnahme | Wird vorgeschlagen, wenn … |
+|---|---|
+| Straßenbäume | ein Straßenabschnitt mindestens 40 m lang und zu weniger als 30 % beschattet ist |
+| Klimapark / schattiger Ruhepunkt | im bewohnten Bereich mehr als 250 m kein schattiger Ruheort liegt (Park, Wald, Bank unter Bäumen) |
+| Entsiegelung, Urban Forest, Mischpflanzung | ein versiegelter Parkplatz oder Platz ab 300 m² weniger als einen Baum je 150 m² hat |
+| Dach- und Fassadenbegrünung | ein Gebäude ab 400 m² Grundfläche höchstens 2 Bäume im Umfeld hat (Eignung vor Ort prüfen) |
+| Trinkbrunnen | eine Kita, Schule, ein Spielplatz oder eine Pflegeeinrichtung mehr als 400 m vom nächsten Trinkbrunnen entfernt ist |
+
+**Priorität (0–100, je Maßnahme):** Hitzebelastung (Länge bzw. Fläche) × Betroffenheit (gewichtete Nähe zu Pflegeeinrichtungen, Kitas, Schulen, Spielplätzen, Arztpraxen und Apotheken im Umkreis von 200 m) × 2 an einem Hitze-Hotspot der eigenen Untersuchung. Stufen: hoch ≥ 66, mittel ≥ 33.
+
+Jeder Ort zeigt seine Begründung; „Kühle Route hierher“ berechnet den Weg dorthin. Die Ergebnisse lassen sich als **GeoJSON für QGIS** exportieren. Schwellenwerte stehen in `app/js/bedarf.js` (`THRESH`). Die Ergebnisse sind Hinweise für die Planung und ersetzen keine Prüfung vor Ort.
+
 ## Bedienung
 
 - **Start und Ziel** sind jeweils frei wählbar: über die Auswahllisten (eigener Standort per GPS, Beispielstart, Orte aus OpenStreetMap), durch Tippen auf die Karte (umschaltbar: Tippen setzt Start oder Ziel) oder durch Verschieben der Markierungen. „⇅“ tauscht Start und Ziel.
@@ -50,7 +66,8 @@ index.html                Projektseite ENVGEOWISE
 img/                      Vorher-Nachher-Bilder
 assets/i18n.js            Übersetzungen (de, en, fr, tr, ar) und Sprachmenü
 app/index.html            Prototyp Schattenwege (Oberfläche)
-app/js/router.js          Wegenetz, Bewertung, Dijkstra, Auswertung
+app/js/router.js          Wegenetz, Bewertung, Dijkstra, Auswertung, Wegbeschreibung
+app/js/bedarf.js          Maßnahmenbedarf: Erkennung, Priorität, GeoJSON-Export
 app/js/app.js             Karte, Standort, Ziel, Anzeige, Sprachausgabe
 app/data/                 eigene Daten (GeoJSON)
 app/vendor/leaflet/       Kartenbibliothek Leaflet 1.9.4 (BSD-2-Clause)

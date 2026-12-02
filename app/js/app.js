@@ -18,12 +18,16 @@
     "way[\"highway\"](" + b + ");out body;>;out skel qt;" +
     "node[\"natural\"=\"tree\"](" + b + ");out body qt;" +
     "(way[\"natural\"=\"wood\"](" + b + ");way[\"landuse\"=\"forest\"](" + b + ");way[\"leisure\"=\"park\"][\"name\"](" + b + "););out geom qt;" +
-    "(node[\"amenity\"~\"^(pharmacy|bench|drinking_water|doctors)$\"](" + b + ");node[\"shop\"~\"^(supermarket|convenience|bakery|chemist)$\"](" + b + "););out body qt;";
+    "(node[\"amenity\"~\"^(pharmacy|bench|drinking_water|doctors)$\"](" + b + ");node[\"shop\"~\"^(supermarket|convenience|bakery|chemist)$\"](" + b + "););out body qt;" +
+    // für den Maßnahmenbedarf: Gebäude, versiegelte Flächen, empfindliche Orte
+    "(way[\"building\"](" + b + ");way[\"amenity\"=\"parking\"](" + b + ");way[\"place\"=\"square\"](" + b + "););out geom qt;" +
+    "(nwr[\"amenity\"~\"^(kindergarten|childcare|school|social_facility|nursing_home|hospital|clinic)$\"](" + b + ");nwr[\"leisure\"=\"playground\"](" + b + "););out center qt;";
 
   var $ = function (id) { return document.getElementById(id); };
 
   // Ein Punkt ist { ll:[lat,lon], kind:'gps'|'example'|'map'|'dest', idx, acc }
-  var state = { net: null, start: null, goal: null, routes: null, heat: false, tapTarget: "goal", destList: [], statusKey: null, statusParams: null };
+  var state = { net: null, start: null, goal: null, routes: null, heat: false, tapTarget: "goal", destList: [], statusKey: null, statusParams: null,
+    mode: "route", need: null, needFilter: { trees: true, park: true, unseal: true, roof: true, water: true }, needSel: null };
 
   // ---------- Karte ----------
   var map = L.map("map", { zoomControl: true, preferCanvas: true }).setView(CENTER, 16);
@@ -109,6 +113,7 @@
     if (p.kind === "gps") return p.acc ? t("label.gpsAcc", { n: Math.round(p.acc) }) : t("label.gps");
     if (p.kind === "example") return t("opt.example");
     if (p.kind === "map") return t("opt.map");
+    if (p.kind === "site") return p.label || t("need.unnamed");
     return state.destList[p.idx] ? state.destList[p.idx].label : "";
   }
 
@@ -208,8 +213,9 @@
         L.circleMarker([p.lat, p.lon], { radius: 6, color: "#fff", weight: 2, fillColor: tg.amenity === "drinking_water" ? "#2f6fa0" : "#8a9a4e", fillOpacity: 1 })
           .bindTooltip(t("tt.rest", { x: lbl })).addTo(restLayer);
       });
-      if (fit) map.fitBounds(L.latLngBounds(sLL.concat(cLL)).pad(0.15), { maxZoom: 18 });
+      if (fit && state.mode === "route") map.fitBounds(L.latLngBounds(sLL.concat(cLL)).pad(0.15), { maxZoom: 18 });
     }
+    if (state.mode !== "route") return;   // im Bedarfsmodus keine Start-/Zielmarkierung
     if (state.start) { startMarker.setLatLng(state.start.ll).bindTooltip(t("tt.start", { x: pointLabel(state.start) })); if (!map.hasLayer(startMarker)) startMarker.addTo(map); }
     if (state.goal) { goalMarker.setLatLng(state.goal.ll).bindTooltip(t("tt.goal", { x: pointLabel(state.goal) })); if (!map.hasLayer(goalMarker)) goalMarker.addTo(map); }
   }
@@ -311,7 +317,7 @@
   $("speakBtn").addEventListener("click", speak);
 
   map.on("click", function (ev) {
-    if (!state.net) return;
+    if (!state.net || state.mode !== "route") return;
     if (!inArea(ev.latlng.lat, ev.latlng.lng)) { setStatus("st.outside", null, true); return; }
     setPoint(state.tapTarget, { ll: [ev.latlng.lat, ev.latlng.lng], kind: "map" });
   });
@@ -329,9 +335,136 @@
   // Sprache wechseln: alle dynamischen Texte neu aufbauen
   I.onChange(function () {
     if (state.net) { fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal"); syncSelects(); renderDataInfo(); }
-    renderStatus(); draw(); report();
+    renderStatus(); if (state.mode === "route") draw(); report();
+    if (state.need && state.needDrawn) { buildFilters(); renderNeedList(); if (state.needSel !== null && !$("needDetail").hidden) selectSite(state.needSel, false); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setSpeakLabel(false);
+  });
+
+  // ---------- Maßnahmenbedarf ----------
+  var COLORS = { trees: "#2e7d32", park: "#00897b", unseal: "#ef6c00", roof: "#7b4fa0", water: "#1e88e5" };
+  var OPAC = { high: 0.9, mid: 0.55, low: 0.3 };
+  var TYPES = ["trees", "park", "unseal", "roof", "water"];
+  var needLayer = L.layerGroup(), needShapes = {};
+
+  function reasonText(r) {
+    var k = r.key;
+    if (k === "why.norest" && (r.m === null || r.m === undefined)) k = "why.norestFar";
+    if (k === "why.nowater" && (r.m === null || r.m === undefined)) k = "why.nowaterFar";
+    var p = {}; Object.keys(r).forEach(function (q) { if (q !== "key") p[q] = typeof r[q] === "number" ? I.fmt(r[q]) : r[q]; });
+    return t(k, p);
+  }
+  function siteName(s) { return s.name || t("need.unnamed"); }
+
+  function drawNeed() {
+    needLayer.clearLayers(); needShapes = {};
+    if (!state.need) return;
+    state.need.sites.slice().reverse().forEach(function (s) {   // hohe Priorität zuletzt = oben
+      if (!state.needFilter[s.type]) return;
+      var col = COLORS[s.type], op = OPAC[s.level], layer;
+      if (s.geom === "line") layer = L.polyline(s.coords, { color: col, weight: 7, opacity: op, lineCap: "round" });
+      else if (s.geom === "polygon") layer = L.polygon(s.coords, { color: col, weight: 1.5, fillColor: col, fillOpacity: op * 0.75, opacity: op });
+      else if (s.geom === "cells") layer = L.featureGroup(s.cells.map(function (c) { return L.rectangle([[c[0], c[1]], [c[2], c[3]]], { stroke: false, fillColor: col, fillOpacity: op * 0.6 }); }));
+      else layer = L.circleMarker(s.at, { radius: 9, color: "#fff", weight: 2, fillColor: col, fillOpacity: Math.max(op, 0.6) });
+      layer.bindTooltip(function () { return t("m." + s.type) + " · " + siteName(s); });
+      layer.on("click", function () { selectSite(s.id, false); });
+      layer.addTo(needLayer); needShapes[s.id] = layer;
+    });
+  }
+
+  function buildFilters() {
+    var box = $("needFilters"); box.innerHTML = "";
+    TYPES.forEach(function (ty) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", state.needFilter[ty] ? "true" : "false");
+      b.innerHTML = '<span class="sq" style="background:' + COLORS[ty] + '"></span>';
+      b.appendChild(document.createTextNode(t("m." + ty) + " (" + I.fmt(state.need ? state.need.counts[ty] : 0) + ")"));
+      b.addEventListener("click", function () { state.needFilter[ty] = !state.needFilter[ty]; buildFilters(); drawNeed(); renderNeedList(); });
+      box.appendChild(b);
+    });
+  }
+
+  function renderNeedList() {
+    var ol = $("needList"); ol.innerHTML = "";
+    if (!state.need) return;
+    var list = state.need.sites.filter(function (s) { return state.needFilter[s.type]; });
+    $("needCount").textContent = list.length ? t("need.showing", { n: I.fmt(Math.min(30, list.length)), t: I.fmt(list.length) }) : t("need.empty");
+    list.slice(0, 30).forEach(function (s) {
+      var li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; if (state.needSel === s.id) b.setAttribute("aria-current", "true");
+      var sq = document.createElement("span"); sq.className = "sq"; sq.style.background = COLORS[s.type];
+      var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = t("m." + s.type);
+      var lv = document.createElement("span"); lv.className = "lvl " + s.level; lv.textContent = t("lvl." + s.level);
+      var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = siteName(s) + " · " + reasonText(s.reasons[0]);
+      b.appendChild(sq); b.appendChild(nm); b.appendChild(lv); b.appendChild(sub);
+      b.addEventListener("click", function () { selectSite(s.id, true); });
+      li.appendChild(b); ol.appendChild(li);
+    });
+  }
+
+  function selectSite(id, zoom) {
+    var s = state.need.sites[id]; if (!s) return;
+    state.needSel = id;
+    $("needDetail").hidden = false;
+    $("ndName").textContent = siteName(s);
+    $("ndMeasure").textContent = t("m." + s.type);
+    $("ndPrio").textContent = t("need.priority", { n: I.fmt(s.score) }) + " · " + t("lvl." + s.level);
+    var ul = $("ndReasons"); ul.innerHTML = "";
+    s.reasons.forEach(function (r) { var li = document.createElement("li"); li.textContent = reasonText(r); ul.appendChild(li); });
+    renderNeedList();
+    var shape = needShapes[s.id];
+    if (zoom) {
+      if (shape && shape.getBounds) map.fitBounds(shape.getBounds().pad(0.6), { maxZoom: 18 });
+      else map.setView(s.at, 18);
+    }
+    if (shape && shape.openTooltip) shape.openTooltip(s.at);
+    if (zoom && window.matchMedia("(max-width:760px)").matches) $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  $("ndRoute").addEventListener("click", function () {
+    var s = state.need && state.need.sites[state.needSel]; if (!s) return;
+    state.goal = { ll: s.at, kind: "site", label: t("m." + s.type) + " · " + siteName(s) };
+    setMode("route"); syncSelects(); compute();
+  });
+
+  $("exportBtn").addEventListener("click", function () {
+    if (!state.need) return;
+    var gj = window.SWBedarf.toGeoJSON({ sites: state.need.sites.filter(function (s) { return state.needFilter[s.type]; }) },
+      function (s) { return t("m." + s.type); });
+    var blob = new Blob([JSON.stringify(gj, null, 1)], { type: "application/geo+json" });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "schattenwege_massnahmenbedarf.geojson";
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+
+  function setMode(mode) {
+    state.mode = mode;
+    var need = mode === "need";
+    $("tabRoute").setAttribute("aria-selected", need ? "false" : "true");
+    $("tabNeed").setAttribute("aria-selected", need ? "true" : "false");
+    $("routePanel").hidden = need; $("needPanel").hidden = !need;
+    document.body.classList.toggle("need-on", need);
+    [routeLayer, restLayer, startMarker, goalMarker].forEach(function (l) { if (need) map.removeLayer(l); });
+    if (need) {
+      if (state.heat) setHeat(false);
+      if (!state.needDrawn) { buildFilters(); drawNeed(); renderNeedList(); state.needDrawn = true; }
+      needLayer.addTo(map);
+      if (state.net && state.net.mainNodes.length) {   // ganzes Quartier zeigen
+        var s = 90, w = 180, n = -90, e = -180;
+        state.net.mainNodes.forEach(function (id) { var ll = state.net.nodesLL.get(id); if (ll[0] < s) s = ll[0]; if (ll[0] > n) n = ll[0]; if (ll[1] < w) w = ll[1]; if (ll[1] > e) e = ll[1]; });
+        map.fitBounds([[s, w], [n, e]], { padding: [10, 10] });
+      }
+    } else {
+      map.removeLayer(needLayer);
+      routeLayer.addTo(map); restLayer.addTo(map);
+      draw(true);
+    }
+  }
+  $("tabRoute").addEventListener("click", function () { setMode("route"); });
+  $("tabNeed").addEventListener("click", function () { setMode("need"); });
+  [$("tabRoute"), $("tabNeed")].forEach(function (tab) {
+    tab.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); var o = tab.id === "tabRoute" ? $("tabNeed") : $("tabRoute"); o.focus(); o.click(); }
+    });
   });
 
   // ---------- Start ----------
@@ -350,6 +483,7 @@
           layer.bindTooltip(function () { return t("lg.hot") + (f.properties && f.properties.name ? ": " + f.properties.name : ""); }).addTo(hotspotLayer);
         });
       }
+      state.need = window.SWBedarf.analyze(res[0], net, R, { hotspots: res[1] });
       state.destList = destinations(net);
       fillSelect($("startSelect"), "start"); fillSelect($("goalSelect"), "goal");
       renderDataInfo();
@@ -362,6 +496,7 @@
       syncSelects();
       $("planner").classList.remove("loading");
       setStatus(null); compute();
+      if (location.hash === "#bedarf") setMode("need");
     })
     .catch(function (err) { setStatus("st.loadFail", { e: err.message }, true); });
 })();

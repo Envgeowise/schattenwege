@@ -265,10 +265,12 @@
         <span class="tag" data-i18n="tag.a11y">Barrierefreiheit</span>
         <span class="tag" data-i18n="tag.heat">Hitzeschutz</span>
         <span class="tag" data-i18n="tag.data">Kiez-genaue Daten</span>
+        <span class="tag" data-i18n="tag.need">Maßnahmenbedarf</span>
         <span class="tag" data-i18n="tag.install">Als App installierbar</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="app/" data-i18n="home.btn.open">Schattenwege öffnen →</a>
+        <a class="btn btn-secondary" href="app/#bedarf" data-i18n="home.btn.need">🌳 Maßnahmenbedarf ansehen</a>
         <a class="btn btn-secondary" href="app/#installieren" data-i18n="home.btn.install">⤓ Als App installieren</a>
       </div>
     </div>
@@ -293,7 +295,7 @@
     set();
   });
 </script>
-<script src="assets/i18n.js?v=7"></script>
+<script src="assets/i18n.js?v=8"></script>
 <script>SWI18N.init(); SWI18N.onChange(function(){ document.querySelectorAll('.vn-range').forEach(function(r){ r.dispatchEvent(new Event('input')); }); });</script>
 </body>
 </html>

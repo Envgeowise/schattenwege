@@ -397,7 +397,8 @@
 
   var api = {
     buildNetwork: buildNetwork, nearestNode: nearestNode, dijkstra: dijkstra, evaluate: evaluate,
-    routeLatLngs: routeLatLngs, restPoints: restPoints, PROFILES: PROFILES, makeProjection: makeProjection
+    routeLatLngs: routeLatLngs, restPoints: restPoints, PROFILES: PROFILES, makeProjection: makeProjection,
+    util: { GridIndex: GridIndex, dist: dist, distPointSegment: distPointSegment, pointInPolygon: pointInPolygon }
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SWRouter = api;

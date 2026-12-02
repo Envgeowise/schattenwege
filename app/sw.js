@@ -3,7 +3,7 @@
 //   offline aus dem Cache
 // - OpenStreetMap-Daten (Overpass): einmal laden, danach aus dem Cache
 // - Kartenkacheln: zuerst Netz, offline aus dem Cache (begrenzt)
-const CACHE = "schattenwege-v6";
+const CACHE = "schattenwege-v7";
 const DATA_CACHE = "schattenwege-osm-v1";
 const TILE_CACHE = "schattenwege-tiles-v1";
 const MAX_TILES = 600;
@@ -13,6 +13,7 @@ const SHELL = [
   "./manifest.webmanifest",
   "../assets/i18n.js",
   "./js/router.js",
+  "./js/bedarf.js",
   "./js/app.js",
   "./vendor/leaflet/leaflet.js",
   "./vendor/leaflet/leaflet.css",
